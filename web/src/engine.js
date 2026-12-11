@@ -504,6 +504,8 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
   let discardedLowXpCount = 0;
   const eligibleByZone = new Map();
 
+  const liveTitles = snapshot?.qt && typeof snapshot.qt === 'object' ? snapshot.qt : {};
+
   for (const q of ALL_QUESTS) {
     if (q.dg) continue; // las de mazmorra viven en el módulo especial FDJ
     if (doneSet.has(q.id) || skippedSet.has(q.id)) continue;
@@ -524,8 +526,11 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
     }
 
     const chainXp = calcChainXP(q.id, lv, doneSet, skippedSet);
+    const localizedName = liveTitles[String(q.id)] || q.n;
     const item = {
       ...q,
+      n: localizedName,
+      en: localizedName !== q.n ? q.n : q.en,
       effXp,
       chainXp,
       factor,
@@ -717,6 +722,105 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
   }
   pickupGroups.sort((a, b) => b.quests.length - a.quests.length);
 
+  // Cálculo de bichos de tu nivel equivalentes para subir (fórmula Classic/Forever: 45 + 5 * lv)
+  const baseMobXP = 45 + 5 * lv;
+  const restedBonusUsed = Math.min(restedXP, Math.floor(remainingXP / 2));
+  const mobsWithRested = remainingXP > 0 ? Math.max(1, Math.ceil((remainingXP - restedBonusUsed) / baseMobXP)) : 0;
+  const mobsNoRested = remainingXP > 0 ? Math.max(1, Math.ceil(remainingXP / baseMobXP)) : 0;
+  const mobsEstimate = restedXP > 0 ? mobsWithRested : mobsNoRested;
+
+  // Coach situacional en tiempo real basado en DÓNDE ESTÁS ahora mismo
+  const curMapId = Number(snapshot?.m || 0);
+  const currentZoneName = ZONES[String(curMapId)] || snapshot?.z || 'tu ubicación actual';
+  const isInChosenZone = Boolean(chosenZoneObj && curMapId === chosenZoneObj.mapId);
+  const almostDing = remainingXP > 0 && (mobsEstimate <= 6 || remainingXP <= maxXP * 0.08);
+  const fmtXp = (n) => Math.round(n || 0).toLocaleString('es-ES');
+  const mobsPhrase =
+    mobsEstimate <= 1
+      ? '1–2 bichos de tu nivel'
+      : `~${mobsEstimate} bichos de tu nivel`;
+
+  let coach = null;
+  if (chosenZoneObj) {
+    const readyXp = zoneReadyTurnin.reduce((s, q) => s + q.effXp, 0);
+    const inProgXp = zoneInProgress.reduce((s, q) => s + q.effXp, 0);
+    const pickupXp = zoneToPickup.reduce((s, q) => s + q.effXp, 0);
+    const travel = chosenZoneObj.travelAdvice;
+
+    if (almostDing) {
+      coach = {
+        tone: 'ding',
+        tag: `CASI NIVEL ${lv + 1}`,
+        where: currentZoneName,
+        headline: `Estás en ${currentZoneName} y solo te faltan ${fmtXp(remainingXP)} XP para Nivel ${lv + 1}`,
+        action: `No hace falta viajar todavía: mata ${mobsPhrase} ahí mismo${restedXP > 0 ? ' (con tu descanso subes volando)' : ''} para subir ya a Nivel ${lv + 1}${zoneInProgress.length ? `, o entrega ${zoneInProgress[0].n} (+${fmtXp(zoneInProgress[0].effXp)} XP)` : ''}.`,
+        reloadTip: `Apenas subas a Nivel ${lv + 1}, escribe /reload en WoW y pulsa Sincronizar para ver tu ruta nueva de Nivel ${lv + 1}.`,
+        mobsEstimate,
+        baseMobXP,
+        almostDing: true,
+        isInChosenZone
+      };
+    } else if (isInChosenZone && zoneReadyTurnin.length > 0) {
+      coach = {
+        tone: 'ready',
+        tag: 'LISTO PARA ENTREGAR',
+        where: chosenZoneObj.zoneName,
+        headline: `Estás en ${chosenZoneObj.zoneName} · tienes ${zoneReadyTurnin.length} misión${zoneReadyTurnin.length > 1 ? 'es' : ''} lista${zoneReadyTurnin.length > 1 ? 's' : ''} para entregar (+${fmtXp(readyXp)} XP)`,
+        action: `Ve directo al NPC marcado con ? abajo para cobrar esa XP (te faltan ${fmtXp(remainingXP)} XP para Nivel ${lv + 1}, equivalente a ${mobsPhrase}).`,
+        reloadTip: 'Cuando las entregues, escribe /reload en WoW y te actualizo qué toca ahora.',
+        mobsEstimate,
+        baseMobXP,
+        almostDing: false,
+        isInChosenZone: true
+      };
+    } else if (isInChosenZone && zoneToPickup.length > 0) {
+      coach = {
+        tone: 'pickup',
+        tag: 'RECOGE TUS MISIONES',
+        where: chosenZoneObj.zoneName,
+        headline: `Estás en ${chosenZoneObj.zoneName} · te faltan ${fmtXp(remainingXP)} XP para Nivel ${lv + 1}`,
+        action: `Corre a coger las ${zoneToPickup.length} misiones marcadas con ! abajo (+${fmtXp(pickupXp)} XP; ahorran matar ${mobsPhrase}).`,
+        reloadTip: 'Cuando las cojas en el pueblo (o cuando las completes), escribe /reload en WoW para actualizar tu lista.',
+        mobsEstimate,
+        baseMobXP,
+        almostDing: false,
+        isInChosenZone: true
+      };
+    } else if (isInChosenZone && zoneInProgress.length > 0) {
+      coach = {
+        tone: 'progress',
+        tag: 'A COMPLETAR EN ZONA',
+        where: chosenZoneObj.zoneName,
+        headline: `Estás en ${chosenZoneObj.zoneName} · ya tienes todo recogido (+${fmtXp(inProgXp)} XP en registro)`,
+        action: `Completa las ${zoneInProgress.length} misiones de tu registro abajo para cubrir los ${fmtXp(remainingXP)} XP que te faltan (o mata ${mobsPhrase}).`,
+        reloadTip: 'Cuando termines o entregues, escribe /reload en WoW y te indico el siguiente paso.',
+        mobsEstimate,
+        baseMobXP,
+        almostDing: false,
+        isInChosenZone: true
+      };
+    } else {
+      const questSummary =
+        zoneToPickup.length > 0
+          ? `corre a coger ${zoneToPickup.length} misiones (+${fmtXp(pickupXp)} XP)`
+          : zoneInProgress.length > 0
+            ? `completa/entrega ${zoneInProgress.length} misión${zoneInProgress.length > 1 ? 'es' : ''} que ya tienes (+${fmtXp(inProgXp)} XP)`
+            : 'revisa las misiones disponibles abajo';
+      coach = {
+        tone: 'travel',
+        tag: 'MUÉVETE A ESTA ZONA',
+        where: currentZoneName,
+        headline: `Estás en ${currentZoneName} · te faltan ${fmtXp(remainingXP)} XP para Nivel ${lv + 1} (${mobsPhrase})`,
+        action: `${travel ? `${travel.text} ` : `Ve hacia ${chosenZoneObj.zoneName}. `}Al llegar, ${questSummary}.`,
+        reloadTip: `Cuando llegues a ${chosenZoneObj.zoneName} y cojas/entregues tus misiones, escribe /reload en WoW.`,
+        mobsEstimate,
+        baseMobXP,
+        almostDing: false,
+        isInChosenZone: false
+      };
+    }
+  }
+
   return {
     lv,
     currXP,
@@ -741,6 +845,9 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
     zoneInProgress,
     zoneToPickup,
     pickupGroups,
+    coach,
+    mobsEstimate,
+    baseMobXP,
     circuitSteps,
     deferredQuests,
     activeWorldQuests,

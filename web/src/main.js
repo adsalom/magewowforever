@@ -261,32 +261,38 @@ function renderGpsTab(opt) {
   }
 
   const travel = opt.chosenZone.travelAdvice;
+  const coach = opt.coach;
 
   return `
+    ${
+      coach
+        ? `
+      <section class="coach-card tone-${escapeHtml(coach.tone)}">
+        <div class="coach-top">
+          <span class="coach-tag">${escapeHtml(coach.tag)}</span>
+          <span class="coach-mobs">≈ ${coach.mobsEstimate <= 1 ? '1–2' : fmtNum(coach.mobsEstimate)} bichos (~${coach.baseMobXP} XP/bicho)</span>
+        </div>
+        <h2 class="coach-headline">${escapeHtml(coach.headline)}</h2>
+        <p class="coach-action">👉 ${escapeHtml(coach.action)}</p>
+        <div class="coach-reload">🔄 ${escapeHtml(coach.reloadTip)}</div>
+      </section>
+    `
+        : ''
+    }
+
     <section class="zone-banner">
       <div>
-        <h2>📍 ${escapeHtml(opt.chosenZone.zoneName)}</h2>
+        <h2>📍 Zona objetivo: ${escapeHtml(opt.chosenZone.zoneName)}</h2>
         <p>
           ${escapeHtml(continentLabel(opt.chosenZone.continent))}
-          ${travel ? ` · ${escapeHtml(travel.badge)}` : ' · Estás en esta zona'}
-          · Plan cubre <strong>${opt.coveragePct}%</strong> para Nv ${opt.lv + 1}
+          ${travel ? ` · ${escapeHtml(travel.badge)}` : ' · Ya estás en esta zona'}
+          · Cubre <strong>${opt.coveragePct}%</strong> para Nv ${opt.lv + 1}
         </p>
       </div>
       <button type="button" class="btn-zone-switch" command="show-modal" commandfor="zone-dialog" id="btn-open-zones">
         Cambiar zona ▾
       </button>
     </section>
-
-    ${
-      travel
-        ? `
-      <div class="summary-foot" style="display:flex;align-items:center;gap:10px;margin-block-start:10px;">
-        ${wowMarker('travel')}
-        <span><strong>Cómo ir sin perder tiempo:</strong> ${escapeHtml(travel.text)}</span>
-      </div>
-    `
-        : ''
-    }
 
     ${
       opt.zoneReadyTurnin.length
@@ -344,7 +350,23 @@ function renderGpsTab(opt) {
           )
           .join('')}
       `
-          : `<p class="state-sub" style="margin-block-end:0;">¡Ya tienes cubierto todo lo necesario en esta zona! Al entregar y hacer /reload se actualizará sola.</p>`
+          : `
+        <p class="state-sub" style="margin-block-end:${opt.deferredQuests.length ? '10px' : '0'};">
+          ${opt.coach?.almostDing ? `Con los ${fmtNum(opt.remainingXP)} XP que te faltan para Nivel ${opt.lv + 1} no necesitas coger más misiones aquí todavía.` : '¡Ya tienes cubierto todo lo necesario en esta zona! Al entregar y hacer /reload se actualizará sola.'}
+        </p>
+        ${
+          opt.deferredQuests.length
+            ? `
+          <details class="dg-details">
+            <summary>Ver ${opt.deferredQuests.length} misiones extra disponibles aquí (para Nv ${opt.lv + 1})</summary>
+            <div class="queue-list" style="margin-block-start:10px;">
+              ${opt.deferredQuests.slice(0, 8).map((q) => renderRealTimeQuestRow(q, 'to-pickup')).join('')}
+            </div>
+          </details>
+        `
+            : ''
+        }
+      `
       }
     </section>
 

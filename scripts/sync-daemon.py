@@ -23,16 +23,33 @@ def load_config():
         return json.load(f)
 
 
+def extract_active_titles(txt):
+    """Extrae los títulos localizados (español) de las misiones activas guardadas por ClowCompanion."""
+    titles = {}
+    unesc_map = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "\\": "\\"}
+    for block in re.findall(r'\{[^{}]*\["questID"\][^{}]*\}', txt):
+        m_id = re.search(r'\["questID"\]\s*=\s*(\d+)', block)
+        m_t = re.search(r'\["title"\]\s*=\s*"((?:[^"\\]|\\.)*)"', block)
+        if m_id and m_t:
+            titles[m_id.group(1)] = re.sub(r"\\(.)", lambda x: unesc_map.get(x.group(1), x.group(1)), m_t.group(1))
+    return titles
+
+
 def parse_clow_lua(path):
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         txt = f.read()
+
+    active_titles = extract_active_titles(txt)
 
     # Si v1.7.0+ ya generó data.guide.json, usarlo directo (preservando UTF-8 español)
     m_json = re.search(r'\["guide"\]\s*=\s*\{.*?\["json"\]\s*=\s*"((?:[^"\\]|\\.)*)"', txt, re.S)
     if m_json:
         unesc_map = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "\\": "\\"}
         raw_json = re.sub(r"\\(.)", lambda m: unesc_map.get(m.group(1), m.group(1)), m_json.group(1))
-        return json.loads(raw_json)
+        payload = json.loads(raw_json)
+        if active_titles:
+            payload["qt"] = active_titles
+        return payload
 
     # Fallback compatible con v1.6.1
     def grab_str(key, default=""):
