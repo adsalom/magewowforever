@@ -39,8 +39,8 @@ export const DEFAULT_ALBUREOS_SNAPSHOT = {
   xp: 0,
   g: 0,
   m: 1424,
-  z: 'Laderas de Trabalomas',
-  sz: 'Campos de Trabalomas',
+  z: 'Hillsbrad Foothills',
+  sz: 'Hillsbrad Fields',
   x: 39.61,
   y: 33.89,
   t: 1797018943,
@@ -94,7 +94,7 @@ export function decodeBase64UrlToBytes(b64url) {
 
 export function decodeCodeString(raw) {
   const cleaned = (raw || '').trim();
-  if (!cleaned) throw new Error('El código está vacío.');
+  if (!cleaned) throw new Error('Sync code is empty.');
 
   let token = cleaned;
   const hashMatch = cleaned.match(/[#&?]c=([^&\s]+)/i);
@@ -109,9 +109,9 @@ export function decodeCodeString(raw) {
   const jsonText = new TextDecoder().decode(bytes);
   const parsed = JSON.parse(jsonText);
   if (!parsed || typeof parsed !== 'object' || typeof parsed.lv !== 'number') {
-    throw new Error('Formato de código inválido.');
+    throw new Error('Invalid sync code format.');
   }
-  parsed.source = 'codigo-portatil';
+  parsed.source = 'portable-code';
   return parsed;
 }
 
@@ -276,27 +276,27 @@ export function getTravelAdvice(fromMap, toMap) {
 
   const fromCont = MAP_CONTINENT[f];
   const toCont = MAP_CONTINENT[t];
-  const toName = ZONES[String(t)] || `Mapa ${t}`;
+  const toName = ZONES[String(t)] || `Map ${t}`;
 
   if ((ADJACENT_MAPS[f] || []).includes(t)) {
-    return { mode: 'walk', badge: 'A pie (zona vecina)', text: `Camina directo hacia ${toName} sin gastar vuelo.` };
+    return { mode: 'walk', badge: 'Walk (Adjacent)', text: `Walk straight into ${toName} — no flight needed.` };
   }
   if (t === 2548) {
-    return { mode: 'boat', badge: 'Barco / Vuelo Forever', text: `Ve a Riverglades en barco desde Puerto Bonvapor (Tanaris) → Powderfuse Port, o vuela a Farholde Keep.` };
+    return { mode: 'boat', badge: 'Forever Boat / Flight', text: `Take the boat from Steamwheedle Port (Tanaris) → Powderfuse Port, or fly to Farholde Keep.` };
   }
   if (fromCont === 2) {
-    return { mode: 'boat', badge: 'Dirigible', text: `Toma el dirigible de Valanaar Skydocks a Dalaran y baja a Costasur → barco a Menethil.` };
+    return { mode: 'boat', badge: 'Airship', text: `Take the airship from Valanaar Skydocks to Dalaran, head down to Southshore → boat to Menethil Harbor.` };
   }
   if (fromCont !== undefined && toCont !== undefined && fromCont !== toCont) {
     if (toCont === 1) {
-      return { mode: 'boat', badge: 'Barco a Kalimdor', text: `Cruza en barco desde Ventormenta o Menethil → Auberdine (o Menethil → Theramore) para llegar a ${toName}.` };
+      return { mode: 'boat', badge: 'Boat to Kalimdor', text: `Take the boat from Stormwind or Menethil → Auberdine (or Menethil → Theramore) to reach ${toName}.` };
     }
-    return { mode: 'boat', badge: 'Barco a Reinos del Este', text: `Cruza en barco desde Auberdine → Ventormenta/Menethil (o usa Teleport: SW/IF) hacia ${toName}.` };
+    return { mode: 'boat', badge: 'Boat to Eastern Kingdoms', text: `Take the boat from Auberdine → Stormwind/Menethil (or cast Teleport: Stormwind/Ironforge) toward ${toName}.` };
   }
   if (f === 1424 && (t === 1437 || t === 1432 || t === 1436 || t === 1433 || t === 1431)) {
-    return { mode: 'boat', badge: 'Barco directo', text: `Desde Costasur (Trabalomas) coge el barco directo a Puerto de Menethil (Humedales) y baja hacia ${toName}.` };
+    return { mode: 'boat', badge: 'Direct Boat', text: `From Southshore (Hillsbrad), take the direct boat to Menethil Harbor (Wetlands) and head toward ${toName}.` };
   }
-  return { mode: 'flight', badge: '1 solo vuelo', text: `Vuela una sola vez hacia ${toName} y quédate ahí hasta completar todo el bloque.` };
+  return { mode: 'flight', badge: '1 Flight', text: `Fly once to ${toName} and stay there until the entire batch is done.` };
 }
 
 // Construye un circuito limpio sin idas y vueltas:
@@ -312,7 +312,7 @@ function buildCircuitSteps(planQuests, snapshot, chosenZone) {
     steps.push({
       kind: 'travel',
       id: `travel-${chosenZone.mapId}`,
-      title: `Ve a ${chosenZone.zoneName}`,
+      title: `Travel to ${chosenZone.zoneName}`,
       badge: travel.badge,
       mode: travel.mode,
       detail: travel.text
@@ -351,7 +351,7 @@ function buildCircuitSteps(planQuests, snapshot, chosenZone) {
       steps.push({
         kind: 'pickup-batch',
         id: `pickup-${chosenZone.mapId}-${ci}`,
-        title: `Recoge ${c.quests.length} misiones juntas en el mismo pueblo`,
+        title: `Pick up ${c.quests.length} quests together in the same hub`,
         zoneName: chosenZone.zoneName,
         x: Math.round(c.x * 10) / 10,
         y: Math.round(c.y * 10) / 10,
@@ -370,7 +370,7 @@ function buildCircuitSteps(planQuests, snapshot, chosenZone) {
       quest: q,
       alreadyBatchedPickup: batchedIds.has(q.id),
       isRemoteTurnin,
-      remoteZoneName: isRemoteTurnin ? ZONES[String(q.tm)] || `Mapa ${q.tm}` : null
+      remoteZoneName: isRemoteTurnin ? ZONES[String(q.tm)] || `Map ${q.tm}` : null
     });
   }
 
@@ -380,7 +380,7 @@ function buildCircuitSteps(planQuests, snapshot, chosenZone) {
     steps.push({
       kind: 'turnin-batch',
       id: `turnin-${chosenZone.mapId}`,
-      title: `Entrega las ${localTurnins.length} misiones juntas en ${chosenZone.zoneName}`,
+      title: `Turn in all ${localTurnins.length} quests together in ${chosenZone.zoneName}`,
       zoneName: chosenZone.zoneName,
       quests: localTurnins,
       totalXp: localTurnins.reduce((s, q) => s + q.effXp, 0)
@@ -490,7 +490,7 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
       effXp,
       factor: xpPenaltyFactor(lv, q.lv),
       diff: questDifficulty(lv, q.lv),
-      zoneName: ZONES[String(q.m)] || `Mapa ${q.m}`,
+      zoneName: ZONES[String(q.m)] || `Map ${q.m}`,
       inLog: true
     };
     if (q.dg) {
@@ -526,20 +526,17 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
     }
 
     const chainXp = calcChainXP(q.id, lv, doneSet, skippedSet);
-    const localizedName = liveTitles[String(q.id)] || q.n;
     const item = {
       ...q,
-      n: localizedName,
-      en: localizedName !== q.n ? q.n : q.en,
       effXp,
       chainXp,
       factor,
       diff: questDifficulty(lv, q.lv),
-      zoneName: ZONES[String(q.m)] || `Mapa ${q.m}`,
+      zoneName: ZONES[String(q.m)] || `Map ${q.m}`,
       inLog: activeSet.has(q.id),
       isReadyTurnin: readySet.has(q.id),
       isRemoteTurnin: Boolean(q.tm && q.tm !== q.m),
-      remoteZoneName: q.tm && q.tm !== q.m ? ZONES[String(q.tm)] || `Mapa ${q.tm}` : null,
+      remoteZoneName: q.tm && q.tm !== q.m ? ZONES[String(q.tm)] || `Map ${q.tm}` : null,
       pctOfLevel: maxXP > 0 ? Math.round((effXp / maxXP) * 1000) / 10 : 0
     };
 
@@ -585,7 +582,7 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
 
     zoneRankings.push({
       mapId,
-      zoneName: ZONES[String(mapId)] || `Mapa ${mapId}`,
+      zoneName: ZONES[String(mapId)] || `Map ${mapId}`,
       continent: zoneCont,
       sameContinent,
       isNeighbor,
@@ -729,16 +726,16 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
   const mobsNoRested = remainingXP > 0 ? Math.max(1, Math.ceil(remainingXP / baseMobXP)) : 0;
   const mobsEstimate = restedXP > 0 ? mobsWithRested : mobsNoRested;
 
-  // Coach situacional en tiempo real basado en DÓNDE ESTÁS ahora mismo
+  // Coach situacional en tiempo real basado en DÓNDE ESTÁS ahora mismo (en inglés nativo)
   const curMapId = Number(snapshot?.m || 0);
-  const currentZoneName = ZONES[String(curMapId)] || snapshot?.z || 'tu ubicación actual';
+  const currentZoneName = ZONES[String(curMapId)] || snapshot?.z || 'your current zone';
   const isInChosenZone = Boolean(chosenZoneObj && curMapId === chosenZoneObj.mapId);
   const almostDing = remainingXP > 0 && (mobsEstimate <= 6 || remainingXP <= maxXP * 0.08);
-  const fmtXp = (n) => Math.round(n || 0).toLocaleString('es-ES');
+  const fmtXp = (n) => Math.round(n || 0).toLocaleString('en-US');
   const mobsPhrase =
     mobsEstimate <= 1
-      ? '1–2 bichos de tu nivel'
-      : `~${mobsEstimate} bichos de tu nivel`;
+      ? '1–2 same-level mobs'
+      : `~${mobsEstimate} same-level mobs`;
 
   let coach = null;
   if (chosenZoneObj) {
@@ -750,11 +747,11 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
     if (almostDing) {
       coach = {
         tone: 'ding',
-        tag: `CASI NIVEL ${lv + 1}`,
+        tag: `ALMOST LEVEL ${lv + 1}`,
         where: currentZoneName,
-        headline: `Estás en ${currentZoneName} y solo te faltan ${fmtXp(remainingXP)} XP para Nivel ${lv + 1}`,
-        action: `No hace falta viajar todavía: mata ${mobsPhrase} ahí mismo${restedXP > 0 ? ' (con tu descanso subes volando)' : ''} para subir ya a Nivel ${lv + 1}${zoneInProgress.length ? `, o entrega ${zoneInProgress[0].n} (+${fmtXp(zoneInProgress[0].effXp)} XP)` : ''}.`,
-        reloadTip: `Apenas subas a Nivel ${lv + 1}, escribe /reload en WoW y pulsa Sincronizar para ver tu ruta nueva de Nivel ${lv + 1}.`,
+        headline: `You're in ${currentZoneName} — only ${fmtXp(remainingXP)} XP left to Level ${lv + 1}`,
+        action: `No need to travel yet: kill ${mobsPhrase} right here${restedXP > 0 ? ' (rested XP makes it instant)' : ''} to ding Level ${lv + 1}${zoneInProgress.length ? `, or turn in ${zoneInProgress[0].n} (+${fmtXp(zoneInProgress[0].effXp)} XP)` : ''}.`,
+        reloadTip: `As soon as you hit Level ${lv + 1}, type /reload in WoW and tap Sync to load your full Level ${lv + 1} route.`,
         mobsEstimate,
         baseMobXP,
         almostDing: true,
@@ -763,11 +760,11 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
     } else if (isInChosenZone && zoneReadyTurnin.length > 0) {
       coach = {
         tone: 'ready',
-        tag: 'LISTO PARA ENTREGAR',
+        tag: 'READY TO TURN IN',
         where: chosenZoneObj.zoneName,
-        headline: `Estás en ${chosenZoneObj.zoneName} · tienes ${zoneReadyTurnin.length} misión${zoneReadyTurnin.length > 1 ? 'es' : ''} lista${zoneReadyTurnin.length > 1 ? 's' : ''} para entregar (+${fmtXp(readyXp)} XP)`,
-        action: `Ve directo al NPC marcado con ? abajo para cobrar esa XP (te faltan ${fmtXp(remainingXP)} XP para Nivel ${lv + 1}, equivalente a ${mobsPhrase}).`,
-        reloadTip: 'Cuando las entregues, escribe /reload en WoW y te actualizo qué toca ahora.',
+        headline: `You're in ${chosenZoneObj.zoneName} · ${zoneReadyTurnin.length} quest${zoneReadyTurnin.length > 1 ? 's' : ''} ready to turn in (+${fmtXp(readyXp)} XP)`,
+        action: `Head straight to the ? NPC below to claim that XP (${fmtXp(remainingXP)} XP left to Level ${lv + 1}, equal to ${mobsPhrase}).`,
+        reloadTip: 'After turning them in, type /reload in WoW to update your next step.',
         mobsEstimate,
         baseMobXP,
         almostDing: false,
@@ -776,11 +773,11 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
     } else if (isInChosenZone && zoneToPickup.length > 0) {
       coach = {
         tone: 'pickup',
-        tag: 'RECOGE TUS MISIONES',
+        tag: 'PICK UP QUESTS',
         where: chosenZoneObj.zoneName,
-        headline: `Estás en ${chosenZoneObj.zoneName} · te faltan ${fmtXp(remainingXP)} XP para Nivel ${lv + 1}`,
-        action: `Corre a coger las ${zoneToPickup.length} misiones marcadas con ! abajo (+${fmtXp(pickupXp)} XP; ahorran matar ${mobsPhrase}).`,
-        reloadTip: 'Cuando las cojas en el pueblo (o cuando las completes), escribe /reload en WoW para actualizar tu lista.',
+        headline: `You're in ${chosenZoneObj.zoneName} · ${fmtXp(remainingXP)} XP left to Level ${lv + 1}`,
+        action: `Run to town and grab the ${zoneToPickup.length} ! quests below (+${fmtXp(pickupXp)} XP — saves grinding ${mobsPhrase}).`,
+        reloadTip: 'Once you pick them up (or complete them), type /reload in WoW to refresh your list.',
         mobsEstimate,
         baseMobXP,
         almostDing: false,
@@ -789,11 +786,11 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
     } else if (isInChosenZone && zoneInProgress.length > 0) {
       coach = {
         tone: 'progress',
-        tag: 'A COMPLETAR EN ZONA',
+        tag: 'QUESTING IN ZONE',
         where: chosenZoneObj.zoneName,
-        headline: `Estás en ${chosenZoneObj.zoneName} · ya tienes todo recogido (+${fmtXp(inProgXp)} XP en registro)`,
-        action: `Completa las ${zoneInProgress.length} misiones de tu registro abajo para cubrir los ${fmtXp(remainingXP)} XP que te faltan (o mata ${mobsPhrase}).`,
-        reloadTip: 'Cuando termines o entregues, escribe /reload en WoW y te indico el siguiente paso.',
+        headline: `You're in ${chosenZoneObj.zoneName} · all quests picked up (+${fmtXp(inProgXp)} XP in log)`,
+        action: `Complete the ${zoneInProgress.length} quest${zoneInProgress.length > 1 ? 's' : ''} in your log below to cover the ${fmtXp(remainingXP)} XP left (or grind ${mobsPhrase}).`,
+        reloadTip: 'Once you finish or turn them in, type /reload in WoW to update your next step.',
         mobsEstimate,
         baseMobXP,
         almostDing: false,
@@ -802,17 +799,17 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
     } else {
       const questSummary =
         zoneToPickup.length > 0
-          ? `corre a coger ${zoneToPickup.length} misiones (+${fmtXp(pickupXp)} XP)`
+          ? `pick up ${zoneToPickup.length} quests (+${fmtXp(pickupXp)} XP)`
           : zoneInProgress.length > 0
-            ? `completa/entrega ${zoneInProgress.length} misión${zoneInProgress.length > 1 ? 'es' : ''} que ya tienes (+${fmtXp(inProgXp)} XP)`
-            : 'revisa las misiones disponibles abajo';
+            ? `finish & turn in ${zoneInProgress.length} quest${zoneInProgress.length > 1 ? 's' : ''} already in your log (+${fmtXp(inProgXp)} XP)`
+            : 'check the available quests below';
       coach = {
         tone: 'travel',
-        tag: 'MUÉVETE A ESTA ZONA',
+        tag: 'TRAVEL TO ZONE',
         where: currentZoneName,
-        headline: `Estás en ${currentZoneName} · te faltan ${fmtXp(remainingXP)} XP para Nivel ${lv + 1} (${mobsPhrase})`,
-        action: `${travel ? `${travel.text} ` : `Ve hacia ${chosenZoneObj.zoneName}. `}Al llegar, ${questSummary}.`,
-        reloadTip: `Cuando llegues a ${chosenZoneObj.zoneName} y cojas/entregues tus misiones, escribe /reload en WoW.`,
+        headline: `You're in ${currentZoneName} · ${fmtXp(remainingXP)} XP left to Level ${lv + 1} (${mobsPhrase})`,
+        action: `${travel ? `${travel.text} ` : `Head to ${chosenZoneObj.zoneName}. `}Once there, ${questSummary}.`,
+        reloadTip: `When you arrive in ${chosenZoneObj.zoneName} and grab/turn in your quests, type /reload in WoW.`,
         mobsEstimate,
         baseMobXP,
         almostDing: false,

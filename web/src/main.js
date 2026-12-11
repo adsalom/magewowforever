@@ -67,7 +67,7 @@ function wowMarker(type, sizeClass = '') {
 }
 
 function fmtNum(n) {
-  return Number(n || 0).toLocaleString('es-ES');
+  return Number(n || 0).toLocaleString('en-US');
 }
 
 function escapeHtml(s) {
@@ -93,7 +93,7 @@ function qualityTextClass(q) {
 }
 
 function continentLabel(c) {
-  if (c === 0) return 'Reinos del Este';
+  if (c === 0) return 'Eastern Kingdoms';
   if (c === 1) return 'Kalimdor';
   if (c === 2) return 'Zephras Isle';
   return 'Azeroth';
@@ -126,10 +126,10 @@ async function loadCloudData(syncId, silent = true) {
         payload.source = 'cloudflare-kv';
         snapshot = payload;
         saveSnapshot(payload);
-        if (!silent) toastMsg = `Actualizado: ${payload.n} (Nivel ${payload.lv}).`;
+        if (!silent) toastMsg = `Synced: ${payload.n} (Level ${payload.lv}).`;
       }
     } else if (!silent) {
-      throw new Error('Aún no hay datos guardados para ese personaje.');
+      throw new Error('No saved data found for that character yet.');
     }
     if (prRes.ok) {
       const cloudPrefs = await prRes.json();
@@ -151,10 +151,10 @@ function initFromUrl() {
       const decoded = decodeCodeString(hash);
       snapshot = decoded;
       saveSnapshot(decoded);
-      toastMsg = `Sincronizado ${decoded.n} (Nivel ${decoded.lv}).`;
+      toastMsg = `Synced ${decoded.n} (Level ${decoded.lv}).`;
       history.replaceState(null, '', window.location.pathname + window.location.search);
     } catch (err) {
-      toastMsg = `Error leyendo código: ${err.message}`;
+      toastMsg = `Error reading code: ${err.message}`;
     }
   } else {
     const params = new URLSearchParams(window.location.search);
@@ -188,10 +188,10 @@ function renderRealTimeQuestRow(q, status) {
   const icon = status === 'ready' ? 'turnin-gold' : status === 'in-log' ? 'combat' : 'bang-gold';
   const statusPill =
     status === 'ready'
-      ? '<span class="badge badge-gold">LISTA PARA ENTREGAR</span>'
+      ? '<span class="badge badge-gold">READY TO TURN IN</span>'
       : status === 'in-log'
-        ? '<span class="badge badge-sky">EN TU REGISTRO</span>'
-        : '<span class="badge">POR COGER</span>';
+        ? '<span class="badge badge-sky">IN QUEST LOG</span>'
+        : '<span class="badge">PICK UP</span>';
 
   return `
     <article class="rt-quest">
@@ -199,7 +199,6 @@ function renderRealTimeQuestRow(q, status) {
         ${wowMarker(icon)}
         <div class="rt-quest-name">
           <span class="diff-${q.diff}">[${q.lv}]</span> ${escapeHtml(q.n)}
-          ${q.en ? `<small style="color:var(--text-muted);font-weight:500;"> (${escapeHtml(q.en)})</small>` : ''}
         </div>
         <span class="queue-xp">+${q.est ? '~' : ''}${fmtNum(q.effXp)} XP</span>
       </div>
@@ -207,24 +206,24 @@ function renderRealTimeQuestRow(q, status) {
       <div class="rt-quest-meta">
         ${
           status === 'to-pickup'
-            ? `<span>Coger: <strong>${escapeHtml(q.g || 'NPC')}</strong> <span class="coord-chip" style="padding:2px 7px;font-size:0.78rem;">${q.x}, ${q.y}</span></span>`
+            ? `<span>Pick up: <strong>${escapeHtml(q.g || 'NPC')}</strong> <span class="coord-chip" style="padding:2px 7px;font-size:0.78rem;">${q.x}, ${q.y}</span></span>`
             : ''
         }
         ${
           status !== 'ready' && q.ox
-            ? `<span>Hacer en: <span class="coord-chip" style="padding:2px 7px;font-size:0.78rem;">${q.ox}, ${q.oy}</span></span>`
+            ? `<span>Objective: <span class="coord-chip" style="padding:2px 7px;font-size:0.78rem;">${q.ox}, ${q.oy}</span></span>`
             : ''
         }
         ${
           q.t && !q.isRemoteTurnin
-            ? `<span>Entregar: <strong>${escapeHtml(q.t)}</strong> <span class="coord-chip" style="padding:2px 7px;font-size:0.78rem;">${q.tx}, ${q.ty}</span></span>`
+            ? `<span>Turn in: <strong>${escapeHtml(q.t)}</strong> <span class="coord-chip" style="padding:2px 7px;font-size:0.78rem;">${q.tx}, ${q.ty}</span></span>`
             : ''
         }
       </div>
 
       ${
         q.isRemoteTurnin
-          ? `<div class="no-fly-chip">${wowMarker('turnin-silver', 'wow-marker-sm')} <span>No vueles solo por esta — guárdala y entrégala al pasar por <strong>${escapeHtml(q.remoteZoneName)}</strong> (${escapeHtml(q.t)} · ${q.tx}, ${q.ty}).</span></div>`
+          ? `<div class="no-fly-chip">${wowMarker('turnin-silver', 'wow-marker-sm')} <span>Don't fly just for this — save it for when you visit <strong>${escapeHtml(q.remoteZoneName)}</strong> (${escapeHtml(q.t)} · ${q.tx}, ${q.ty}).</span></div>`
           : ''
       }
 
@@ -233,12 +232,12 @@ function renderRealTimeQuestRow(q, status) {
       <div class="rt-quest-foot">
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
           ${statusPill}
-          <span style="font-size:0.76rem;color:var(--text-muted);">${q.pctOfLevel}% del nivel</span>
-          ${q.chainXp > q.effXp ? `<span class="badge badge-gold">Cadena +${fmtNum(q.chainXp)}</span>` : ''}
+          <span style="font-size:0.76rem;color:var(--text-muted);">${q.pctOfLevel}% of level</span>
+          ${q.chainXp > q.effXp ? `<span class="badge badge-gold">Chain +${fmtNum(q.chainXp)}</span>` : ''}
         </div>
         <div style="display:flex;gap:4px;">
-          <button type="button" class="btn-ghost" data-note-qid="${q.id}">📝</button>
-          ${status === 'to-pickup' ? `<button type="button" class="btn-ghost" data-skip-qid="${q.id}">Omitir</button>` : ''}
+          <button type="button" class="btn-ghost" data-note-qid="${q.id}" aria-label="Add note">📝</button>
+          ${status === 'to-pickup' ? `<button type="button" class="btn-ghost" data-skip-qid="${q.id}">Skip</button>` : ''}
         </div>
       </div>
     </article>
@@ -249,8 +248,8 @@ function renderGpsTab(opt) {
   if (!opt.chosenZone) {
     return `
       <section class="state-block">
-        <h2 class="state-title">Sin misiones pendientes en este nivel</h2>
-        <p class="state-sub">Tira <strong>/reload</strong> en WoW y pulsa <strong>Sincronizar</strong> arriba.</p>
+        <h2 class="state-title">No pending quests at this level</h2>
+        <p class="state-sub">Type <strong>/reload</strong> in WoW and tap <strong>Sync</strong> above.</p>
       </section>
     `;
   }
@@ -265,7 +264,7 @@ function renderGpsTab(opt) {
       <section class="coach-card tone-${escapeHtml(coach.tone)}">
         <div class="coach-top">
           <span class="coach-tag">${escapeHtml(coach.tag)}</span>
-          <span class="coach-mobs">≈ ${coach.mobsEstimate <= 1 ? '1–2' : fmtNum(coach.mobsEstimate)} bichos (~${coach.baseMobXP} XP/bicho)</span>
+          <span class="coach-mobs">≈ ${coach.mobsEstimate <= 1 ? '1–2' : fmtNum(coach.mobsEstimate)} mobs (~${coach.baseMobXP} XP/mob)</span>
         </div>
         <h2 class="coach-headline">${escapeHtml(coach.headline)}</h2>
         <p class="coach-action">👉 ${escapeHtml(coach.action)}</p>
@@ -277,15 +276,15 @@ function renderGpsTab(opt) {
 
     <section class="zone-banner">
       <div>
-        <h2>📍 Zona objetivo: ${escapeHtml(opt.chosenZone.zoneName)}</h2>
+        <h2>📍 Target Zone: ${escapeHtml(opt.chosenZone.zoneName)}</h2>
         <p>
           ${escapeHtml(continentLabel(opt.chosenZone.continent))}
-          ${travel ? ` · ${escapeHtml(travel.badge)}` : ' · Ya estás en esta zona'}
-          · Cubre <strong>${opt.coveragePct}%</strong> para Nv ${opt.lv + 1}
+          ${travel ? ` · ${escapeHtml(travel.badge)}` : ' · You are here'}
+          · Covers <strong>${opt.coveragePct}%</strong> to Lv ${opt.lv + 1}
         </p>
       </div>
       <button type="button" class="btn-zone-switch" command="show-modal" commandfor="zone-dialog" id="btn-open-zones">
-        Cambiar zona ▾
+        Switch Zone ▾
       </button>
     </section>
 
@@ -294,10 +293,10 @@ function renderGpsTab(opt) {
         ? `
       <section class="state-block ready">
         <div class="state-header">
-          <h3 class="state-title">${wowMarker('turnin-gold')} Listas para entregar (${opt.zoneReadyTurnin.length})</h3>
+          <h3 class="state-title">${wowMarker('turnin-gold')} Ready to Turn In (${opt.zoneReadyTurnin.length})</h3>
           <span class="badge badge-gold">+${fmtNum(opt.zoneReadyTurnin.reduce((s, q) => s + q.effXp, 0))} XP</span>
         </div>
-        <p class="state-sub">Ya las completaste en WoW — solo pasa a cobrar la XP (desaparecen solas al entregar y tirar /reload).</p>
+        <p class="state-sub">Already completed in WoW — go claim your XP (they clear automatically after you turn in and /reload).</p>
         <div class="queue-list">
           ${opt.zoneReadyTurnin.map((q) => renderRealTimeQuestRow(q, 'ready')).join('')}
         </div>
@@ -308,35 +307,35 @@ function renderGpsTab(opt) {
 
     <section class="state-block in-log">
       <div class="state-header">
-        <h3 class="state-title">${wowMarker('combat')} Ya las tienes en tu registro (${opt.zoneInProgress.length})</h3>
+        <h3 class="state-title">${wowMarker('combat')} In Your Quest Log (${opt.zoneInProgress.length})</h3>
         <span class="badge badge-sky">+${fmtNum(opt.zoneInProgress.reduce((s, q) => s + q.effXp, 0))} XP</span>
       </div>
       ${
         opt.zoneInProgress.length
           ? `
-        <p class="state-sub">Estas misiones <strong>ya están aceptadas en tu Quest Log de WoW</strong>. Solo complétalas y entrégalas.</p>
+        <p class="state-sub">These quests are <strong>already accepted in your WoW Quest Log</strong>. Complete and turn them in.</p>
         <div class="queue-list">
           ${opt.zoneInProgress.map((q) => renderRealTimeQuestRow(q, 'in-log')).join('')}
         </div>
       `
-          : `<p class="state-sub" style="margin-block-end:0;">No tienes misiones de ${escapeHtml(opt.chosenZone.zoneName)} aceptadas todavía. Recoge las de abajo primero.</p>`
+          : `<p class="state-sub" style="margin-block-end:0;">No quests from ${escapeHtml(opt.chosenZone.zoneName)} in your log yet. Pick up the ones below first.</p>`
       }
     </section>
 
     <section class="state-block to-pickup">
       <div class="state-header">
-        <h3 class="state-title">${wowMarker('bang-gold')} Te faltan por coger aquí (${opt.zoneToPickup.length})</h3>
+        <h3 class="state-title">${wowMarker('bang-gold')} Still to Pick Up Here (${opt.zoneToPickup.length})</h3>
         <span class="badge badge-gold">+${fmtNum(opt.zoneToPickup.reduce((s, q) => s + q.effXp, 0))} XP</span>
       </div>
       ${
         opt.zoneToPickup.length
           ? `
-        <p class="state-sub">Aún <strong>NO las tienes en tu registro</strong>. Recógelas agrupadas por pueblo antes de salir a matar bichos.</p>
+        <p class="state-sub">You <strong>don't have these yet</strong>. Pick them up grouped by hub before heading out.</p>
         ${opt.pickupGroups
           .map(
             (grp, gIdx) => `
           <div class="hub-cluster-label">
-            ${grp.quests.length > 1 ? `Pueblo / Hub #${gIdx + 1} (alrededor de ${grp.x}, ${grp.y} · coge estas ${grp.quests.length} juntas)` : `NPC suelto (${grp.x}, ${grp.y})`}
+            ${grp.quests.length > 1 ? `Hub #${gIdx + 1} (around ${grp.x}, ${grp.y} · grab all ${grp.quests.length} together)` : `Solo NPC (${grp.x}, ${grp.y})`}
           </div>
           <div class="queue-list">
             ${grp.quests.map((q) => renderRealTimeQuestRow(q, 'to-pickup')).join('')}
@@ -347,13 +346,13 @@ function renderGpsTab(opt) {
       `
           : `
         <p class="state-sub" style="margin-block-end:${opt.deferredQuests.length ? '10px' : '0'};">
-          ${opt.coach?.almostDing ? `Con los ${fmtNum(opt.remainingXP)} XP que te faltan para Nivel ${opt.lv + 1} no necesitas coger más misiones aquí todavía.` : '¡Ya tienes cubierto todo lo necesario en esta zona! Al entregar y hacer /reload se actualizará sola.'}
+          ${opt.coach?.almostDing ? `With only ${fmtNum(opt.remainingXP)} XP left to Level ${opt.lv + 1}, you don't need to pick up extra quests here yet.` : 'Everything needed in this zone is covered! Turn in and /reload to refresh automatically.'}
         </p>
         ${
           opt.deferredQuests.length
             ? `
-          <details class="dg-details">
-            <summary>Ver ${opt.deferredQuests.length} misiones extra disponibles aquí (para Nv ${opt.lv + 1})</summary>
+          <details class="clean-fold">
+            <summary>Show ${opt.deferredQuests.length} extra quests here (for Level ${opt.lv + 1})</summary>
             <div class="queue-list" style="margin-block-start:10px;">
               ${opt.deferredQuests.slice(0, 8).map((q) => renderRealTimeQuestRow(q, 'to-pickup')).join('')}
             </div>
@@ -365,16 +364,16 @@ function renderGpsTab(opt) {
       }
     </section>
 
-    <div class="legend-strip" aria-label="Significado de iconos">
-      <span class="legend-item">${wowMarker('turnin-gold', 'wow-marker-sm')} Lista para entregar</span>
-      <span class="legend-item">${wowMarker('combat', 'wow-marker-sm')} Ya la tienes en WoW</span>
-      <span class="legend-item">${wowMarker('bang-gold', 'wow-marker-sm')} Te falta por coger</span>
-      <span class="legend-item">${wowMarker('turnin-silver', 'wow-marker-sm')} Guardar (no volar aún)</span>
-      <span class="legend-item">${wowMarker('bang-blue', 'wow-marker-sm')} Mazmorra / Especial</span>
+    <div class="legend-strip" aria-label="Marker legend">
+      <span class="legend-item">${wowMarker('turnin-gold', 'wow-marker-sm')} Ready to turn in</span>
+      <span class="legend-item">${wowMarker('combat', 'wow-marker-sm')} In your Quest Log</span>
+      <span class="legend-item">${wowMarker('bang-gold', 'wow-marker-sm')} Pick up</span>
+      <span class="legend-item">${wowMarker('turnin-silver', 'wow-marker-sm')} Save (don't fly yet)</span>
+      <span class="legend-item">${wowMarker('bang-blue', 'wow-marker-sm')} Dungeon / Special</span>
     </div>
 
     <div class="summary-foot">
-      <strong>Cómo se actualiza sola:</strong> no tienes que ir marcando nada a mano. Juega normal en WoW y cada vez que aceptes, completes o entregues misiones tira <strong>/reload</strong> — tu Mac lo sube automático y en el iPad tocas <strong>↻ Sincronizar</strong>.
+      <strong>Auto-syncs from WoW:</strong> no manual clicking required. Play normally and type <strong>/reload</strong> whenever you accept, complete, or turn in quests — your Mac uploads automatically and you just tap <strong>↻ Sync</strong> on iPad.
     </div>
   `;
 }
@@ -386,9 +385,9 @@ function renderDungeonsTab(opt) {
   const list = showAllDungeons ? opt.dungeonsEvaluated : opt.recommendedDungeons;
   return `
     <div class="section-head" style="margin-block-start:16px;">
-      <h2 style="display:flex;align-items:center;gap:6px;">${wowMarker('bang-blue', 'wow-marker-sm')} Mazmorras para Nivel ${opt.lv}</h2>
+      <h2 style="display:flex;align-items:center;gap:6px;">${wowMarker('bang-blue', 'wow-marker-sm')} Dungeons for Level ${opt.lv}</h2>
       <button type="button" class="btn-ghost" id="btn-toggle-all-dg">
-        ${showAllDungeons ? `Solo mi nivel (${opt.recommendedDungeons.length})` : `Ver todas (${opt.dungeonsEvaluated.length})`}
+        ${showAllDungeons ? `My level only (${opt.recommendedDungeons.length})` : `Show all (${opt.dungeonsEvaluated.length})`}
       </button>
     </div>
 
@@ -401,22 +400,22 @@ function renderDungeonsTab(opt) {
             <img class="wow-icon q-3" src="/icons/${escapeHtml(d.icon)}.jpg" alt="" />
             <div style="flex:1;min-inline-size:0;">
               <h3>${escapeHtml(d.name)}</h3>
-              <p>Nv ${d.minLevel}–${d.maxLevel} · ${escapeHtml(d.location)}</p>
+              <p>Lv ${d.minLevel}–${d.maxLevel} · ${escapeHtml(d.location)}</p>
             </div>
             ${d.isCustom ? '<span class="badge badge-sky">Forever</span>' : ''}
           </div>
 
           <div style="display:flex;flex-wrap:wrap;gap:6px;">
-            <span class="badge badge-gold">+${fmtNum(d.totalPendingXP)} XP en misiones (${d.levelPct}% nivel)</span>
-            <span class="badge">${d.pendingCount} pendientes</span>
+            <span class="badge badge-gold">+${fmtNum(d.totalPendingXP)} Quest XP (${d.levelPct}% level)</span>
+            <span class="badge">${d.pendingCount} pending</span>
           </div>
 
           <button type="button" class="btn ${d.pinned ? 'btn-gold' : 'btn-primary'}" data-pin-dg="${escapeHtml(d.id)}">
-            ${d.pinned ? '★ Contada para este nivel (toca para quitar)' : '+ Contar esta DG (menos quests de campo)'}
+            ${d.pinned ? '★ Counted for this level (tap to remove)' : '+ Count this Dungeon (fewer world quests)'}
           </button>
 
           <details class="clean-fold">
-            <summary>Ver ${d.quests.length} misiones y prerequisitos</summary>
+            <summary>View ${d.quests.length} quests &amp; prerequisites</summary>
             <div style="display:flex;flex-direction:column;gap:8px;margin-block-start:10px;">
               ${d.quests
                 .map(
@@ -429,10 +428,10 @@ function renderDungeonsTab(opt) {
                     </strong>
                     <span style="color:var(--sky-bright);white-space:nowrap;">+${fmtNum(q.effXp)}</span>
                   </div>
-                  <div style="color:var(--text-muted);font-size:0.75rem;">${escapeHtml(q.pickup || 'Dentro de la mazmorra')}</div>
+                  <div style="color:var(--text-muted);font-size:0.75rem;">${escapeHtml(q.pickup || 'Inside the dungeon')}</div>
                   ${
                     !q.done && q.missingPrereqs.length
-                      ? `<div style="color:var(--text-gold);font-size:0.74rem;margin-block-start:2px;">Antes haz: ${q.missingPrereqs.map((p) => escapeHtml(p.name)).join(' → ')}</div>`
+                      ? `<div style="color:var(--text-gold);font-size:0.74rem;margin-block-start:2px;">Prereq first: ${q.missingPrereqs.map((p) => escapeHtml(p.name)).join(' → ')}</div>`
                       : ''
                   }
                 </div>
@@ -446,7 +445,7 @@ function renderDungeonsTab(opt) {
             d.loot?.length
               ? `
             <details class="clean-fold">
-              <summary>Ver loot azul de Mago (${d.loot.length})</summary>
+              <summary>View Mage Loot (${d.loot.length})</summary>
               <div class="gear-row">${d.loot.map((l, lIdx) => renderLootButton(l, `dg-${dIdx}-${lIdx}`)).join('')}</div>
             </details>
           `
@@ -467,7 +466,7 @@ function renderSpecialTab(opt) {
   const spellSet = new Set(snapshot?.s || []);
   return `
     <div class="section-head" style="margin-block-start:16px;">
-      <h2 style="display:flex;align-items:center;gap:6px;">${wowMarker('bang-blue', 'wow-marker-sm')} Cadenas obligatorias</h2>
+      <h2 style="display:flex;align-items:center;gap:6px;">${wowMarker('bang-blue', 'wow-marker-sm')} Must-Do Chains</h2>
     </div>
     <div class="cards-grid">
       ${opt.specialStatus
@@ -478,7 +477,7 @@ function renderSpecialTab(opt) {
             <img class="wow-icon ${qualityClass(c.quality || 3)}" src="/icons/${escapeHtml(c.icon)}.jpg" alt="" />
             <div>
               <h3>${escapeHtml(c.name)}</h3>
-              <p>Desde Nv ${c.minLevel} · ${escapeHtml(c.reward)}</p>
+              <p>From Lv ${c.minLevel} · ${escapeHtml(c.reward)}</p>
             </div>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px;">
@@ -500,7 +499,7 @@ function renderSpecialTab(opt) {
     </div>
 
     <div class="section-head" style="margin-block-start:20px;">
-      <h2>Hechizos clave de Mago por nivel</h2>
+      <h2>Key Mage Spells by Level</h2>
     </div>
     <div class="cards-grid">
       ${KEY_SPELLS.map((sp) => {
@@ -512,10 +511,10 @@ function renderSpecialTab(opt) {
               <img class="wow-icon ${learned ? 'q-2' : 'q-3'}" src="/icons/${escapeHtml(sp.icon)}.jpg" alt="" />
               <div style="flex:1;">
                 <h3>${escapeHtml(sp.name)}</h3>
-                <p>Nivel ${sp.level} · ${escapeHtml(sp.type)}</p>
+                <p>Level ${sp.level} · ${escapeHtml(sp.type)}</p>
               </div>
               <span class="badge ${learned ? 'badge-ok' : unlocked ? 'badge-gold' : ''}">
-                ${learned ? 'Listo' : unlocked ? 'Entrenar' : `Nv ${sp.level}`}
+                ${learned ? 'Learned' : unlocked ? 'Train Now' : `Lv ${sp.level}`}
               </span>
             </div>
             <p style="margin:0;font-size:0.82rem;color:var(--text-muted);">${escapeHtml(sp.note)}</p>
@@ -530,16 +529,16 @@ function renderSpecialTab(opt) {
 // VISTA 4: MI PERSONAJE (REGISTRO + OMITIDAS)
 // =========================================================================
 function renderLogTab(opt) {
-  const skippedList = (prefs.skipped || []).map((id) => QUEST_BY_ID.get(Number(id)) || { id, n: `Misión #${id}`, lv: '?' });
-  const manualList = (prefs.manualDone || []).map((id) => QUEST_BY_ID.get(Number(id)) || { id, n: `Misión #${id}`, lv: '?' });
+  const skippedList = (prefs.skipped || []).map((id) => QUEST_BY_ID.get(Number(id)) || { id, n: `Quest #${id}`, lv: '?' });
+  const manualList = (prefs.manualDone || []).map((id) => QUEST_BY_ID.get(Number(id)) || { id, n: `Quest #${id}`, lv: '?' });
 
   return `
     <div class="section-head" style="margin-block-start:16px;">
-      <h2>Misiones en tu Registro de WoW (${opt.activeWorldQuests.length + opt.activeDungeonQuests.length})</h2>
+      <h2>Your WoW Quest Log (${opt.activeWorldQuests.length + opt.activeDungeonQuests.length})</h2>
     </div>
     <div class="cards-grid">
       <section class="panel">
-        <h3 style="margin:0 0 10px;color:var(--text-gold);font-size:0.95rem;">Mundo abierto (${opt.activeWorldQuests.length})</h3>
+        <h3 style="margin:0 0 10px;color:var(--text-gold);font-size:0.95rem;">Open World (${opt.activeWorldQuests.length})</h3>
         <div class="queue-list">
           ${
             opt.activeWorldQuests.length
@@ -557,13 +556,13 @@ function renderLogTab(opt) {
               `
                   )
                   .join('')
-              : '<small style="color:var(--text-muted);">Sin misiones de mundo abiertas.</small>'
+              : '<small style="color:var(--text-muted);">No open-world quests in log.</small>'
           }
         </div>
       </section>
 
       <section class="panel">
-        <h3 style="margin:0 0 10px;color:var(--sky-bright);font-size:0.95rem;">De Mazmorra (guardar para grupo · ${opt.activeDungeonQuests.length})</h3>
+        <h3 style="margin:0 0 10px;color:var(--sky-bright);font-size:0.95rem;">Dungeon Quests (save for group · ${opt.activeDungeonQuests.length})</h3>
         <div class="queue-list">
           ${
             opt.activeDungeonQuests.length
@@ -581,33 +580,33 @@ function renderLogTab(opt) {
               `
                   )
                   .join('')
-              : '<small style="color:var(--text-muted);">Sin misiones de mazmorra en el registro.</small>'
+              : '<small style="color:var(--text-muted);">No dungeon quests in log.</small>'
           }
         </div>
       </section>
     </div>
 
     <div class="section-head" style="margin-block-start:20px;">
-      <h2>Tus cambios manuales (Cloudflare KV)</h2>
+      <h2>Manual Overrides (Cloudflare KV)</h2>
     </div>
     <div class="cards-grid">
       <section class="panel">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:8px;">
-          <strong style="color:var(--danger);font-size:0.9rem;">Saltadas (${skippedList.length})</strong>
-          ${skippedList.length ? '<button type="button" class="btn-ghost" id="btn-clear-skipped">Restaurar todas</button>' : ''}
+          <strong style="color:var(--danger);font-size:0.9rem;">Skipped (${skippedList.length})</strong>
+          ${skippedList.length ? '<button type="button" class="btn-ghost" id="btn-clear-skipped">Restore all</button>' : ''}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
-          ${skippedList.length ? skippedList.map((q) => `<button type="button" class="btn" style="min-block-size:32px;font-size:0.78rem;" data-unskip-qid="${q.id}">↩ ${escapeHtml(q.n)}</button>`).join('') : '<small style="color:var(--text-muted);">Ninguna.</small>'}
+          ${skippedList.length ? skippedList.map((q) => `<button type="button" class="btn" style="min-block-size:32px;font-size:0.78rem;" data-unskip-qid="${q.id}">↩ ${escapeHtml(q.n)}</button>`).join('') : '<small style="color:var(--text-muted);">None.</small>'}
         </div>
       </section>
 
       <section class="panel">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:8px;">
-          <strong style="color:var(--ok-soft);font-size:0.9rem;">Marcadas hechas en iPad (${manualList.length})</strong>
-          ${manualList.length ? '<button type="button" class="btn-ghost" id="btn-clear-manual">Limpiar</button>' : ''}
+          <strong style="color:var(--ok-soft);font-size:0.9rem;">Marked Done on iPad (${manualList.length})</strong>
+          ${manualList.length ? '<button type="button" class="btn-ghost" id="btn-clear-manual">Clear</button>' : ''}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
-          ${manualList.length ? manualList.map((q) => `<button type="button" class="btn" style="min-block-size:32px;font-size:0.78rem;" data-unmanual-qid="${q.id}">↩ ${escapeHtml(q.n)}</button>`).join('') : '<small style="color:var(--text-muted);">Ninguna.</small>'}
+          ${manualList.length ? manualList.map((q) => `<button type="button" class="btn" style="min-block-size:32px;font-size:0.78rem;" data-unmanual-qid="${q.id}">↩ ${escapeHtml(q.n)}</button>`).join('') : '<small style="color:var(--text-muted);">None.</small>'}
         </div>
       </section>
     </div>
@@ -625,13 +624,13 @@ function render() {
     <header class="topbar">
       <div class="topbar-inner">
         <div class="char-strip">
-          <img class="wow-icon q-3" src="/icons/classicon_mage.jpg" alt="Mago" />
+          <img class="wow-icon q-3" src="/icons/classicon_mage.jpg" alt="Mage" />
           <div class="char-strip-info">
             <div class="char-strip-row">
-              <h1 class="char-name">${escapeHtml(snapshot?.n || 'Albureos')} · Nv ${opt.lv}</h1>
-              <span class="char-xp-text">Faltan ${fmtNum(opt.remainingXP)} XP</span>
+              <h1 class="char-name">${escapeHtml(snapshot?.n || 'Albureos')} · Lv ${opt.lv}</h1>
+              <span class="char-xp-text">${fmtNum(opt.remainingXP)} XP left</span>
             </div>
-            <div class="mini-xp-track" aria-label="Barra de XP al siguiente nivel">
+            <div class="mini-xp-track" aria-label="XP progress to next level">
               <div class="xp-seg-curr" style="inline-size:${currPct.toFixed(1)}%;"></div>
               <div class="xp-seg-dg" style="inline-size:${dgPct.toFixed(1)}%;"></div>
               <div class="xp-seg-world" style="inline-size:${worldPct.toFixed(1)}%;"></div>
@@ -639,7 +638,7 @@ function render() {
           </div>
         </div>
         <button type="button" class="btn btn-primary" command="show-modal" commandfor="sync-dialog" id="btn-open-sync">
-          ↻ Sincronizar
+          ↻ Sync
         </button>
       </div>
     </header>
@@ -657,34 +656,34 @@ function render() {
       }
     </main>
 
-    <nav class="bottom-nav" aria-label="Navegación principal">
+    <nav class="bottom-nav" aria-label="Primary navigation">
       <div class="bottom-nav-inner" role="tablist">
         <button type="button" class="nav-tab" role="tab" data-tab="gps" aria-selected="${currentTab === 'gps'}">
           <img src="/icons/spell_arcane_arcane04.jpg" alt="" />
-          <span>Guía</span>
+          <span>Guide</span>
         </button>
         <button type="button" class="nav-tab" role="tab" data-tab="dungeons" aria-selected="${currentTab === 'dungeons'}">
           <img src="/icons/inv_misc_key_03.jpg" alt="" />
-          <span>Mazmorras</span>
+          <span>Dungeons</span>
         </button>
         <button type="button" class="nav-tab" role="tab" data-tab="special" aria-selected="${currentTab === 'special'}">
           <img src="/icons/inv_misc_bag_bigbagofenchantments.jpg" alt="" />
-          <span>Especiales</span>
+          <span>Specials</span>
         </button>
         <button type="button" class="nav-tab" role="tab" data-tab="log" aria-selected="${currentTab === 'log'}">
           <img src="/icons/inv_misc_map_01.jpg" alt="" />
-          <span>Personaje</span>
+          <span>Character</span>
         </button>
       </div>
     </nav>
 
     <dialog id="zone-dialog" class="wow-modal" closedby="any" aria-labelledby="zone-dialog-title">
       <div class="modal-header">
-        <h1 id="zone-dialog-title">Elegir zona para Nivel ${opt.lv}</h1>
-        <form method="dialog"><button type="submit" class="btn-ghost" value="close">Cerrar</button></form>
+        <h1 id="zone-dialog-title">Choose Zone for Level ${opt.lv}</h1>
+        <form method="dialog"><button type="submit" class="btn-ghost" value="close">Close</button></form>
       </div>
       <p style="margin:0 0 12px;font-size:0.83rem;color:var(--text-muted);">
-        Priorizamos <strong>${escapeHtml(continentLabel(curCont))}</strong> (tu continente actual) para evitar vuelos y barcos innecesarios:
+        Prioritizing <strong>${escapeHtml(continentLabel(curCont))}</strong> (your current continent) to minimize unnecessary flights and boats:
       </p>
       ${opt.zoneRankings
         .map(
@@ -693,7 +692,7 @@ function render() {
           <span>
             <strong style="display:block;color:var(--text-gold);">#${idx + 1} ${escapeHtml(z.zoneName)}</strong>
             <small style="color:var(--text-muted);">
-              ${escapeHtml(continentLabel(z.continent))} · ${z.questCount} quests · ${z.travelAdvice ? escapeHtml(z.travelAdvice.badge) : 'Estás aquí'}
+              ${escapeHtml(continentLabel(z.continent))} · ${z.questCount} quests · ${z.travelAdvice ? escapeHtml(z.travelAdvice.badge) : 'You are here'}
             </small>
           </span>
           <span class="badge badge-sky">+${fmtNum(z.totalXp)} XP</span>
@@ -705,23 +704,23 @@ function render() {
 
     <dialog id="sync-dialog" class="wow-modal" closedby="any" aria-labelledby="sync-dialog-title">
       <div class="modal-header">
-        <h1 id="sync-dialog-title">Sincronizar personaje</h1>
-        <form method="dialog"><button type="submit" class="btn-ghost" value="close">Cerrar</button></form>
+        <h1 id="sync-dialog-title">Sync Character</h1>
+        <form method="dialog"><button type="submit" class="btn-ghost" value="close">Close</button></form>
       </div>
       <button type="button" class="btn btn-gold" style="inline-size:100%;min-block-size:46px;" id="btn-load-kv">
-        ↻ Traer última foto de Cloudflare (tras /reload)
+        ↻ Pull Latest Snapshot from Cloudflare (after /reload)
       </button>
 
-      <label class="field-label" for="sync-id-input">ID del personaje</label>
+      <label class="field-label" for="sync-id-input">Character ID</label>
       <input id="sync-id-input" class="input-box" type="text" value="${escapeHtml(getSavedSyncId())}" placeholder="albureos" />
 
       <hr style="border:0;border-block-start:1px solid var(--border-subtle);margin-block:16px;" />
 
-      <label class="field-label" for="code-input">O pega el código de /clow guia (CLW2:...)</label>
+      <label class="field-label" for="code-input">Or paste /clow guia code (CLW2:...)</label>
       <textarea id="code-input" class="input-box" rows="3" placeholder="CLW2:..."></textarea>
       <div style="display:flex;gap:8px;margin-block-start:10px;">
-        <button type="button" class="btn btn-primary" style="flex:1;" id="btn-apply-code">Cargar Código</button>
-        <button type="button" class="btn" id="btn-paste-clipboard">Pegar</button>
+        <button type="button" class="btn btn-primary" style="flex:1;" id="btn-apply-code">Load Code</button>
+        <button type="button" class="btn" id="btn-paste-clipboard">Paste</button>
       </div>
       <p id="sync-modal-status" style="color:var(--sky-bright);font-size:0.82rem;margin:8px 0 0;"></p>
     </dialog>
@@ -766,7 +765,7 @@ function wireEvents() {
       prefs.selectedZone = Number(btn.dataset.selectZone);
       focusedStepId = null;
       ackSteps.clear();
-      toastMsg = 'Zona cambiada y circuito recalculado.';
+      toastMsg = 'Zone switched — route recalculated.';
       zoneDialog?.close();
       persistPrefs();
       render();
@@ -786,7 +785,7 @@ function wireEvents() {
     btn.addEventListener('click', () => {
       ackSteps.add(btn.dataset.ackStep);
       focusedStepId = null;
-      toastMsg = '✓ Paso listo, continuamos el circuito.';
+      toastMsg = '✓ Step completed.';
       render();
     });
   });
@@ -796,7 +795,7 @@ function wireEvents() {
       const qid = Number(btn.dataset.doneQid);
       if (!prefs.manualDone.includes(qid)) prefs.manualDone.push(qid);
       focusedStepId = null;
-      toastMsg = '✓ Misión hecha. Pasando al siguiente paso...';
+      toastMsg = '✓ Quest marked done.';
       persistPrefs();
       render();
     });
@@ -807,7 +806,7 @@ function wireEvents() {
       const qid = Number(btn.dataset.skipQid);
       if (!prefs.skipped.includes(qid)) prefs.skipped.push(qid);
       focusedStepId = null;
-      toastMsg = 'Misión saltada.';
+      toastMsg = 'Quest skipped.';
       persistPrefs();
       render();
     });
@@ -835,7 +834,7 @@ function wireEvents() {
     btn.addEventListener('click', () => {
       const qid = String(btn.dataset.noteQid);
       const prev = prefs.notes?.[qid] || '';
-      const next = prompt('Nota para esta misión (vacío para borrar):', prev);
+      const next = prompt('Note for this quest (leave empty to delete):', prev);
       if (next === null) return;
       prefs.notes = prefs.notes || {};
       if (next.trim()) prefs.notes[qid] = next.trim();
@@ -850,10 +849,10 @@ function wireEvents() {
       const id = btn.dataset.pinDg;
       if (prefs.pinnedDungeons.includes(id)) {
         prefs.pinnedDungeons = prefs.pinnedDungeons.filter((x) => x !== id);
-        toastMsg = 'Mazmorra quitada del presupuesto.';
+        toastMsg = 'Dungeon removed from level budget.';
       } else {
         prefs.pinnedDungeons.push(id);
-        toastMsg = 'Mazmorra incluida: XP restada del circuito.';
+        toastMsg = 'Dungeon counted — XP subtracted from world route.';
       }
       persistPrefs();
       render();
@@ -892,7 +891,7 @@ function wireEvents() {
       saveSnapshot(parsed);
       focusedStepId = null;
       ackSteps.clear();
-      toastMsg = `Actualizado ${parsed.n} (Nivel ${parsed.lv}).`;
+      toastMsg = `Updated ${parsed.n} (Level ${parsed.lv}).`;
       syncDialog?.close();
       render();
     } catch (err) {
@@ -907,7 +906,7 @@ function wireEvents() {
       const input = document.getElementById('code-input');
       if (input) input.value = text;
     } catch {
-      if (msg) msg.textContent = 'Toca dentro del recuadro y pulsa Pegar.';
+      if (msg) msg.textContent = 'Tap inside the box and press Paste.';
     }
   });
 }

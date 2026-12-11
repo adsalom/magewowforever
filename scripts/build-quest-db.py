@@ -26,54 +26,54 @@ MAGE_CLASS_MASK = 128               # 2^7
 ZONE_NAMES = {
     1411: "Durotar",
     1412: "Mulgore",
-    1413: "Los Baldíos (The Barrens)",
-    1416: "Montañas de Alterac",
-    1417: "Tierras Altas de Arathi",
-    1418: "Tierras Inhóspitas (Badlands)",
-    1419: "Tierras Devastadas (Blasted Lands)",
-    1420: "Claros de Tirisfal",
-    1421: "Bosque de Argénteos",
-    1422: "Tierras de la Peste del Oeste (WPL)",
-    1423: "Tierras de la Peste del Este (EPL)",
-    1424: "Laderas de Trabalomas (Hillsbrad)",
-    1425: "Tierras del Interior (Hinterlands)",
+    1413: "The Barrens",
+    1416: "Alterac Mountains",
+    1417: "Arathi Highlands",
+    1418: "Badlands",
+    1419: "Blasted Lands",
+    1420: "Tirisfal Glades",
+    1421: "Silverpine Forest",
+    1422: "Western Plaguelands",
+    1423: "Eastern Plaguelands",
+    1424: "Hillsbrad Foothills",
+    1425: "The Hinterlands",
     1426: "Dun Morogh",
-    1427: "Garganta de Fuego (Searing Gorge)",
-    1428: "Las Estepas Ardientes",
-    1429: "Bosque de Elwynn",
-    1430: "Paso de la Muerte",
-    1431: "Bosque del Ocaso (Duskwood)",
+    1427: "Searing Gorge",
+    1428: "Burning Steppes",
+    1429: "Elwynn Forest",
+    1430: "Deadwind Pass",
+    1431: "Duskwood",
     1432: "Loch Modan",
-    1433: "Montañas Crestagrana (Redridge)",
-    1434: "Vega de Tuercespina (STV)",
-    1435: "Pantano de las Penas",
-    1436: "Páramos de Poniente (Westfall)",
-    1437: "Los Humedales (Wetlands)",
+    1433: "Redridge Mountains",
+    1434: "Stranglethorn Vale",
+    1435: "Swamp of Sorrows",
+    1436: "Westfall",
+    1437: "Wetlands",
     1438: "Teldrassil",
-    1439: "Costa Oscura (Darkshore)",
-    1440: "Vallefresno (Ashenvale)",
-    1441: "Las Mil Agujas",
-    1442: "Sierra Espolón (Stonetalon)",
+    1439: "Darkshore",
+    1440: "Ashenvale",
+    1441: "Thousand Needles",
+    1442: "Stonetalon Mountains",
     1443: "Desolace",
     1444: "Feralas",
-    1445: "Marjal Revolcafango (Dustwallow)",
+    1445: "Dustwallow Marsh",
     1446: "Tanaris",
     1447: "Azshara",
-    1448: "Frondavil (Felwood)",
-    1449: "Cráter de Un'Goro",
-    1450: "Claro de la Luna (Moonglade)",
+    1448: "Felwood",
+    1449: "Un'Goro Crater",
+    1450: "Moonglade",
     1451: "Silithus",
-    1452: "Cuna del Invierno (Winterspring)",
-    1453: "Ciudad de Ventormenta",
+    1452: "Winterspring",
+    1453: "Stormwind City",
     1454: "Orgrimmar",
-    1455: "Forjaz (Ironforge)",
-    1456: "Cima del Trueno",
+    1455: "Ironforge",
+    1456: "Thunder Bluff",
     1457: "Darnassus",
-    1458: "Entrañas",
-    2482: "Monte Hyjal",
-    2521: "Zephras Isle (Forever)",
-    2548: "Riverglades (Forever)",
-    2652: "Shen'dralas (Forever)",
+    1458: "Undercity",
+    2482: "Mount Hyjal",
+    2521: "Zephras Isle",
+    2548: "Riverglades",
+    2652: "Shen'dralas",
 }
 
 # Tabla oficial de XP requerida por nivel en Classic / Forever (Nv 1 -> 60)
@@ -391,28 +391,21 @@ def parse_dungeons_fdj(xp_map, chains_map, es_names, dg_es, quest_es):
                 base_xp = xp_entry[1] if xp_entry else (int(fb_xp_m.group(1)) if fb_xp_m else estimate_xp(qlvl))
                 req_lv = int(req_m.group(1)) if req_m else max(1, min_lv - 2)
 
-                prereqs = []
-                for pr in chains_map.get(qid, []):
-                    pr_es = quest_es.get(pr["id"], {}).get("name") or es_names.get(pr["name"], pr["name"])
-                    prereqs.append({"id": pr["id"], "name": pr_es})
+                prereqs = [{"id": pr["id"], "name": pr["name"]} for pr in chains_map.get(qid, [])]
 
                 q_en_name = name_m.group(1)
-                q_loc = quest_es.get(qid, {})
-                q_es_name = q_loc.get("name") or es_names.get(q_en_name, q_en_name)
-                q_pickup = q_loc.get("pickup") or pickup
 
                 seen_qids.add(qid)
                 quests.append({
                     "id": qid,
-                    "name": q_es_name,
-                    "en": q_en_name if q_es_name != q_en_name else None,
+                    "name": q_en_name,
                     "lv": qlvl,
                     "rl": req_lv,
                     "xp": base_xp,
-                    "pickup": q_pickup,
+                    "pickup": pickup,
                     "prereqs": prereqs,
                 })
-                dungeon_quest_map[qid] = dg_es.get(dname, {}).get("name") or dname
+                dungeon_quest_map[qid] = dname
 
         # Omitir mazmorras sin ninguna quest Alianza/Neutral (excepto Shaper's Terrace)
         if not quests and dname != "Shaper's Terrace":
@@ -444,16 +437,12 @@ def parse_dungeons_fdj(xp_map, chains_map, es_names, dg_es, quest_es):
         mage_loot = mage_loot[:4]  # Top 4 piezas de Mago por mazmorra
 
         slug = re.sub(r"[^a-z0-9]+", "-", dname.lower()).strip("-")
-        d_loc = dg_es.get(dname, {})
-        d_es_name = d_loc.get("name") or dname
-        d_es_loc = d_loc.get("location") or (loc_m.group(1) if loc_m else "")
         dungeons.append({
             "id": slug,
-            "name": d_es_name,
-            "en": dname if d_es_name != dname else None,
+            "name": dname,
             "minLevel": min_lv,
             "maxLevel": max_lv,
-            "location": d_es_loc,
+            "location": loc_m.group(1) if loc_m else "",
             "icon": icon_name,
             "isCustom": dname in CUSTOM_SET,
             "quests": [{k: v for k, v in q.items() if v is not None} for q in quests],
@@ -555,8 +544,7 @@ def parse_alliance_skyborne_quests(xp_map, es_names, obj_map, dungeon_quest_map)
 
             entry = {
                 "id": qid,
-                "n": es_names.get(qname, qname),
-                "en": qname if es_names.get(qname, qname) != qname else None,
+                "n": qname,
                 "lv": qlvl,
                 "rl": req_lv,
                 "xp": base_xp,
@@ -601,20 +589,20 @@ def parse_alliance_skyborne_quests(xp_map, es_names, obj_map, dungeon_quest_map)
 
 
 def resolve_all_verified_icons(dungeons):
-    # Lista de ítems y hechizos fijos a verificar por ID real
+    # Lista de ítems y hechizos fijos a verificar por ID real (textos nativos en inglés)
     verified_spells = [
-        {"key": "blink",     "id": 1953,    "name": "Blink (Traslación)",             "level": 20, "type": "Movilidad",     "note": "Escape instantáneo y movilidad constante."},
-        {"key": "blizzard",  "id": 10,      "name": "Blizzard (Ventisca)",            "level": 20, "type": "AoE Escarcha",  "note": "Control de grupos enteros con Ventisca Mejorada."},
-        {"key": "evocation", "id": 12051,   "name": "Evocation (Evocación)",          "level": 20, "type": "Maná",          "note": "Recupera tu maná casi al 100% en segundos."},
-        {"key": "tp_sw",     "id": 3561,    "name": "Teleport: Stormwind",            "level": 20, "type": "Viaje",         "note": "Vuelve a Ventormenta al instante (usa Runa)."},
-        {"key": "tp_if",     "id": 3562,    "name": "Teleport: Ironforge",            "level": 20, "type": "Viaje",         "note": "Vuelve a Forjaz al instante (usa Runa)."},
-        {"key": "cone",      "id": 120,     "name": "Cone of Cold (Cono de frío)",    "level": 26, "type": "Control/Daño",  "note": "Ralentiza y remata enemigos congelados."},
-        {"key": "icelance",  "id": 30455,   "name": "Ice Lance (Lanza de hielo)",     "level": 28, "type": "Combo Frost",   "note": "Instantáneo con daño multiplicado sobre congelados."},
-        {"key": "tp_dar",    "id": 3565,    "name": "Teleport: Darnassus",            "level": 30, "type": "Viaje Kalimdor","note": "Puerta directa a Kalimdor (BFD, Desolace, Felwood)."},
-        {"key": "frostfire", "id": 401502,  "name": "Frostfire Bolt (Pirofrío)",      "level": 40, "type": "Nuke Forever",  "note": "Entrenable en Forever a Nv 40."},
-        {"key": "pt_sw",     "id": 10059,   "name": "Portal: Stormwind",              "level": 40, "type": "Grupo",         "note": "Portal de grupo tras terminar mazmorra."},
-        {"key": "icebar",    "id": 11426,   "name": "Ice Barrier (Barrera de hielo)", "level": 40, "type": "Supervivencia", "note": "Escudo clave de Escarcha sin pushback."},
-        {"key": "tp_dal",    "id": 53140,   "name": "Teleport: Dalaran",              "level": 50, "type": "Viaje Forever", "note": "Teletransporte directo a Dalaran (Alterac)."},
+        {"key": "blink",     "id": 1953,    "name": "Blink",               "level": 20, "type": "Mobility",        "note": "Instant escape and nonstop questing speed."},
+        {"key": "blizzard",  "id": 10,      "name": "Blizzard",            "level": 20, "type": "Frost AoE",       "note": "Control entire pulls with Improved Blizzard."},
+        {"key": "evocation", "id": 12051,   "name": "Evocation",           "level": 20, "type": "Mana",            "note": "Restores nearly full mana in seconds."},
+        {"key": "tp_sw",     "id": 3561,    "name": "Teleport: Stormwind", "level": 20, "type": "Travel",          "note": "Instant teleport to Stormwind (requires Rune)."},
+        {"key": "tp_if",     "id": 3562,    "name": "Teleport: Ironforge", "level": 20, "type": "Travel",          "note": "Instant teleport to Ironforge (requires Rune)."},
+        {"key": "cone",      "id": 120,     "name": "Cone of Cold",        "level": 26, "type": "Control / Burst", "note": "Slows and finishes frozen targets."},
+        {"key": "icelance",  "id": 30455,   "name": "Ice Lance",           "level": 28, "type": "Frost Combo",     "note": "Instant nuke with bonus damage vs frozen mobs."},
+        {"key": "tp_dar",    "id": 3565,    "name": "Teleport: Darnassus", "level": 30, "type": "Kalimdor Travel", "note": "Fast gateway to Kalimdor (BFD, Desolace, Felwood)."},
+        {"key": "frostfire", "id": 401502,  "name": "Frostfire Bolt",      "level": 40, "type": "Forever Nuke",    "note": "Trainable in WoW Forever at Level 40."},
+        {"key": "pt_sw",     "id": 10059,   "name": "Portal: Stormwind",   "level": 40, "type": "Group",           "note": "Party portal after finishing a dungeon run."},
+        {"key": "icebar",    "id": 11426,   "name": "Ice Barrier",         "level": 40, "type": "Survival",        "note": "Core Frost shield that prevents spell pushback."},
+        {"key": "tp_dal",    "id": 53140,   "name": "Teleport: Dalaran",   "level": 50, "type": "Forever Travel",  "note": "Direct teleport to Dalaran (Alterac Mountains)."},
     ]
 
     # Recolectar todos los itemIDs de loot de mazmorras + Cozy Sleeping Bag (211527)
@@ -666,37 +654,37 @@ def resolve_all_verified_icons(dungeons):
     special_chains = [
         {
             "id": "camping",
-            "name": "Camping 101 (Descanso y Fogata)",
+            "name": "Camping 101 (Rest & Campfire)",
             "minLevel": 6,
             "icon": "spell_fire_fire",
-            "reward": "Habilidad Camping",
+            "reward": "Camping Skill",
             "steps": [{"questId": 96646, "label": "Camping 101: Cooking — Raan Wildwind (Zephras Isle 41.7, 44.8)"}],
         },
         {
             "id": "sleeping-bag",
-            "name": "Cozy Sleeping Bag (+3% XP y Descanso)",
+            "name": "Cozy Sleeping Bag (+3% XP & Rested)",
             "minLevel": 14,
             "icon": cozy_icon,
             "quality": 3,
             "reward": "Cozy Sleeping Bag + Student Fodder",
             "steps": [
-                {"questId": 79008, "label": "1. ... and that note you found — Westfall, Alexston Farmstead (37.3, 50.6)"},
-                {"questId": 79192, "label": "2. Stepping Stones — Tablón al sur de Camp Taurajo, Barrens (46.4, 73.8)"},
-                {"questId": 79980, "label": "3. Scramble — Campamento abandonado, Sierra Espolón (40.8, 52.6)"},
-                {"questId": 79974, "label": "4. Wet Job — Montículo al norte del campamento, Sierra Espolón (39.6, 49.9)"},
-                {"questId": 79975, "label": "5. Eagle's Fist — Figurilla en Presa de Loch Modan (49.4, 12.9)"},
-                {"questId": 79976, "label": "6. This Must Be The Place — Bolsa en Muralla de Thoradin, Trabalomas (85.7, 52.2)"},
+                {"questId": 79008, "label": "1. ... and that note you found — Alexston Farmstead, Westfall (37.3, 50.6)"},
+                {"questId": 79192, "label": "2. Stepping Stones — Burned-Out Remains south of Camp Taurajo, The Barrens (46.4, 73.8)"},
+                {"questId": 79980, "label": "3. Scramble — Abandoned Camp, Stonetalon Mountains (40.8, 52.6)"},
+                {"questId": 79974, "label": "4. Wet Job — Mound of Dirt north of camp, Stonetalon Mountains (39.6, 49.9)"},
+                {"questId": 79975, "label": "5. Eagle's Fist — Figurine on Stonewrought Dam, Loch Modan (49.4, 12.9)"},
+                {"questId": 79976, "label": "6. This Must Be The Place — Bag atop Thoradin's Wall, Hillsbrad Foothills (85.7, 52.2)"},
             ],
         },
         {
             "id": "mage-wand",
-            "name": "Cadena de Mago: Varita de Clase",
+            "name": "Mage Class Chain: Mage's Wand",
             "minLevel": 30,
             "icon": "inv_wand_07",
-            "reward": "Varita / Equipo de Mago",
+            "reward": "Mage Class Wand / Gear",
             "steps": [
-                {"questId": 1951, "label": "1. Rituals of Power — Magus Tirth, Las Mil Agujas (78.3, 75.7)"},
-                {"questId": 1952, "label": "2. Mage's Wand — Tabetha, Marjal Revolcafango (46.1, 57.1)"},
+                {"questId": 1951, "label": "1. Rituals of Power — Magus Tirth, Thousand Needles (78.3, 75.7)"},
+                {"questId": 1952, "label": "2. Mage's Wand — Tabetha, Dustwallow Marsh (46.1, 57.1)"},
             ],
         },
     ]

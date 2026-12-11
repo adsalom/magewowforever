@@ -1,7 +1,7 @@
 {
-  "name": "Clow Grimorio Skyborne",
-  "short_name": "Grimorio WoW",
-  "description": "Guía interactiva 1-60 para Mago Skyborne Alianza en WoW Forever sincronizada desde ClowCompanion.",
+  "name": "Clow Skyborne Guide",
+  "short_name": "Skyborne WoW",
+  "description": "Real-time 1-60 Alliance Skyborne Mage leveling guide for WoW Forever synced from ClowCompanion.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#060d19",
