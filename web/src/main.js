@@ -495,7 +495,7 @@ function renderDungeonsTab(opt) {
           </div>
 
           <button type="button" class="btn ${d.pinned ? 'btn-gold' : 'btn-primary'}" data-pin-dg="${escapeHtml(d.id)}">
-            ${d.pinned ? '★ Incluida en mi Nivel (quitar)' : 'Planeo hacer esta mazmorra (restar XP)'}
+            ${d.pinned ? '★ Contada para este nivel (toca para quitar)' : '+ Contar esta DG (menos quests de campo)'}
           </button>
 
           <details class="clean-fold">

@@ -240,7 +240,87 @@ def split_lua_array_blocks(text):
     return blocks
 
 
-def parse_dungeons_fdj(xp_map, chains_map):
+def load_fdj_spanish_locales():
+    """Carga nombres/ubicaciones de mazmorras y misiones de DG en español desde ForeverDungeonJournal."""
+    dg_es = {}      # english_dungeon_name -> { name, location }
+    quest_es = {}   # questID -> { name, pickup, objective }
+
+    loc_dir = os.path.join(WOW_ADDONS, "ForeverDungeonJournal", "Localization")
+
+    # 1. Content_esES.lua
+    p_es = os.path.join(loc_dir, "Content_esES.lua")
+    if os.path.exists(p_es):
+        txt = open(p_es, "r", encoding="utf-8", errors="replace").read()
+        for m in re.finditer(r'\["([^"]+)"\]\s*=\s*\{([^{}]*)\}', txt):
+            key, body = m.group(1), m.group(2)
+            nm = re.search(r'\["name"\]\s*=\s*"([^"]+)"', body)
+            lc = re.search(r'\["location"\]\s*=\s*"([^"]+)"', body)
+            if nm or lc:
+                dg_es.setdefault(key, {})
+                if nm: dg_es[key]["name"] = nm.group(1)
+                if lc: dg_es[key]["location"] = lc.group(1)
+        for m in re.finditer(r'\[(\d+)\]\s*=\s*\{([^{}]*)\}', txt):
+            qid, body = int(m.group(1)), m.group(2)
+            nm = re.search(r'(?:\["name"\]|name)\s*=\s*"([^"]+)"', body)
+            pk = re.search(r'(?:\["pickup"\]|pickup)\s*=\s*"([^"]+)"', body)
+            ob = re.search(r'(?:\["objective"\]|objective)\s*=\s*"([^"]+)"', body)
+            if nm or pk or ob:
+                q = quest_es.setdefault(qid, {})
+                if nm: q["name"] = nm.group(1)
+                if pk: q["pickup"] = pk.group(1)
+                if ob: q["objective"] = ob.group(1)
+
+    # 2. Content_Verified.lua (solo bloque esES)
+    p_ver = os.path.join(loc_dir, "Content_Verified.lua")
+    if os.path.exists(p_ver):
+        txt = open(p_ver, "r", encoding="utf-8", errors="replace").read()
+        start = txt.find("FDJ.ContentLocales.esES")
+        if start != -1:
+            end = txt.find("FDJ.ContentLocales.", start + 40)
+            es_chunk = txt[start:end] if end != -1 else txt[start:]
+            for m in re.finditer(r'\[(\d+)\]\s*=\s*\{([^{}]*)\}', es_chunk):
+                qid, body = int(m.group(1)), m.group(2)
+                nm = re.search(r'name\s*=\s*"([^"]+)"', body)
+                pk = re.search(r'pickup\s*=\s*"([^"]+)"', body)
+                ob = re.search(r'objective\s*=\s*"([^"]+)"', body)
+                if nm or pk or ob:
+                    q = quest_es.setdefault(qid, {})
+                    if nm and "name" not in q: q["name"] = nm.group(1)
+                    if pk and "pickup" not in q: q["pickup"] = pk.group(1)
+                    if ob and "objective" not in q: q["objective"] = ob.group(1)
+
+    # 3. Content_NewDungeons.lua (bloques *.esES = { ... })
+    p_new = os.path.join(loc_dir, "Content_NewDungeons.lua")
+    if os.path.exists(p_new):
+        txt = open(p_new, "r", encoding="utf-8", errors="replace").read()
+        for m in re.finditer(r'\b[A-Z0-9_]+\.esES\s*=\s*\{', txt):
+            sub_blocks = split_lua_array_blocks(txt[m.end() - 1 :])
+            if not sub_blocks:
+                continue
+            es_chunk = sub_blocks[0]
+            for dm in re.finditer(r'\["([^"]+)"\]\s*=\s*\{([^{}]*)\}', es_chunk):
+                key, body = dm.group(1), dm.group(2)
+                nm = re.search(r'name\s*=\s*"([^"]+)"', body)
+                lc = re.search(r'location\s*=\s*"([^"]+)"', body)
+                if nm or lc:
+                    dg_es.setdefault(key, {})
+                    if nm: dg_es[key]["name"] = nm.group(1)
+                    if lc: dg_es[key]["location"] = lc.group(1)
+            for qm in re.finditer(r'\[(\d+)\]\s*=\s*\{([^{}]*)\}', es_chunk):
+                qid, body = int(qm.group(1)), qm.group(2)
+                nm = re.search(r'name\s*=\s*"([^"]+)"', body)
+                pk = re.search(r'pickup\s*=\s*"([^"]+)"', body)
+                ob = re.search(r'objective\s*=\s*"([^"]+)"', body)
+                if nm or pk or ob:
+                    q = quest_es.setdefault(qid, {})
+                    if nm: q["name"] = nm.group(1)
+                    if pk: q["pickup"] = pk.group(1)
+                    if ob: q["objective"] = ob.group(1)
+
+    return dg_es, quest_es
+
+
+def parse_dungeons_fdj(xp_map, chains_map, es_names, dg_es, quest_es):
     path = os.path.join(WOW_ADDONS, "ForeverDungeonJournal", "Data", "Dungeons.lua")
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         txt = f.read()
@@ -311,18 +391,28 @@ def parse_dungeons_fdj(xp_map, chains_map):
                 base_xp = xp_entry[1] if xp_entry else (int(fb_xp_m.group(1)) if fb_xp_m else estimate_xp(qlvl))
                 req_lv = int(req_m.group(1)) if req_m else max(1, min_lv - 2)
 
-                prereqs = chains_map.get(qid, [])
+                prereqs = []
+                for pr in chains_map.get(qid, []):
+                    pr_es = quest_es.get(pr["id"], {}).get("name") or es_names.get(pr["name"], pr["name"])
+                    prereqs.append({"id": pr["id"], "name": pr_es})
+
+                q_en_name = name_m.group(1)
+                q_loc = quest_es.get(qid, {})
+                q_es_name = q_loc.get("name") or es_names.get(q_en_name, q_en_name)
+                q_pickup = q_loc.get("pickup") or pickup
+
                 seen_qids.add(qid)
                 quests.append({
                     "id": qid,
-                    "name": name_m.group(1),
+                    "name": q_es_name,
+                    "en": q_en_name if q_es_name != q_en_name else None,
                     "lv": qlvl,
                     "rl": req_lv,
                     "xp": base_xp,
-                    "pickup": pickup,
+                    "pickup": q_pickup,
                     "prereqs": prereqs,
                 })
-                dungeon_quest_map[qid] = dname
+                dungeon_quest_map[qid] = dg_es.get(dname, {}).get("name") or dname
 
         # Omitir mazmorras sin ninguna quest Alianza/Neutral (excepto Shaper's Terrace)
         if not quests and dname != "Shaper's Terrace":
@@ -354,15 +444,19 @@ def parse_dungeons_fdj(xp_map, chains_map):
         mage_loot = mage_loot[:4]  # Top 4 piezas de Mago por mazmorra
 
         slug = re.sub(r"[^a-z0-9]+", "-", dname.lower()).strip("-")
+        d_loc = dg_es.get(dname, {})
+        d_es_name = d_loc.get("name") or dname
+        d_es_loc = d_loc.get("location") or (loc_m.group(1) if loc_m else "")
         dungeons.append({
             "id": slug,
-            "name": dname,
+            "name": d_es_name,
+            "en": dname if d_es_name != dname else None,
             "minLevel": min_lv,
             "maxLevel": max_lv,
-            "location": loc_m.group(1) if loc_m else "",
+            "location": d_es_loc,
             "icon": icon_name,
             "isCustom": dname in CUSTOM_SET,
-            "quests": quests,
+            "quests": [{k: v for k, v in q.items() if v is not None} for q in quests],
             "loot": mage_loot,
         })
 
@@ -642,7 +736,8 @@ def main():
     es_names = load_spanish_names()
     obj_map = load_quest_objectives()
     chains_map = load_quest_chains_fdj()
-    dungeons, dungeon_quest_map = parse_dungeons_fdj(xp_map, chains_map)
+    dg_es, quest_es = load_fdj_spanish_locales()
+    dungeons, dungeon_quest_map = parse_dungeons_fdj(xp_map, chains_map, es_names, dg_es, quest_es)
     quests = parse_alliance_skyborne_quests(xp_map, es_names, obj_map, dungeon_quest_map)
 
     # Asegurar que todas las quests de mazmorra y prereqs de FDJ + Special Chains existan en el índice de bitset
