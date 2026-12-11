@@ -1,0 +1,16 @@
+# Dependencias y builds
+node_modules/
+web/dist/
+.wrangler/
+
+# Secretos y configuración local
+.env
+.env.*
+*.pem
+*.key
+.clow-skyborne-sync.json
+
+# Logs y sistema
+scripts/sync.log
+scripts/sync.err.log
+.DS_Store

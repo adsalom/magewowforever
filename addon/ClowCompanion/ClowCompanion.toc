@@ -1,0 +1,9 @@
+## Interface: 16001, 16002, 16003, 16100, 16101, 16200
+## Title: |cff00e5ffClow|r Companion
+## Notes: Organizador y exportador de estado, inventario, profesiones y misiones para Clow
+## Author: Clow & Lucho
+## Version: 1.7.0
+## SavedVariables: ClowGlobalData
+## SavedVariablesPerCharacter: ClowCharacterData
+
+ClowCompanion.lua

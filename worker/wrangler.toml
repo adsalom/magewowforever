@@ -1,0 +1,16 @@
+name = "clow-skyborne"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+routes = [
+  { pattern = "wow.sitioswebya.com", custom_domain = true }
+]
+
+[assets]
+directory = "../web/dist"
+binding = "ASSETS"
+
+[[kv_namespaces]]
+binding = "CLOW_KV"
+id = "2f19d51a3bf84299aafc7ae3d6c99a74"

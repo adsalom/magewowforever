@@ -1,0 +1,23 @@
+{
+  "name": "Clow Grimorio Skyborne",
+  "short_name": "Grimorio WoW",
+  "description": "Guía interactiva 1-60 para Mago Skyborne Alianza en WoW Forever sincronizada desde ClowCompanion.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060d19",
+  "theme_color": "#081426",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/skyborne-crest.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
