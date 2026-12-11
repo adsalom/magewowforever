@@ -1,9 +1,9 @@
 -- =========================================================================
--- ClowCompanion v1.7.0: Organizador de Información y Guía para Clow
+-- ClowCompanion v1.8.0: Organizador y Exportador Matemático para Clow
 -- Sin acciones automáticas: solo organiza y exporta tu estado para análisis.
 -- =========================================================================
 
-local ADDON_NAME = ...
+local ADDON_NAME, ns = ...
 local Clow = CreateFrame("Frame", "ClowCompanionFrame")
 
 -- Inicialización de SavedVariables
@@ -250,13 +250,50 @@ local function JsonStringArray(arr)
     return "[" .. table.concat(t, ",") .. "]"
 end
 
-local function BuildGuideSnapshot(data)
-    local done = {}
-    for _, qid in ipairs(GUIDE_QUEST_IDS) do
-        if IsQuestDone(qid) then
-            done[#done + 1] = qid
+local function BuildCompletedBitsetB64()
+    local qIndex = ns and ns.QUEST_INDEX
+    if not qIndex or #qIndex == 0 then
+        return "", 0
+    end
+    local total = #qIndex
+    local bytes = {}
+    local doneCount = 0
+    local lastNonZero = 0
+    local byteIdx = 0
+
+    for i = 1, total, 8 do
+        byteIdx = byteIdx + 1
+        local b = 0
+        local bitVal = 1
+        for k = 0, 7 do
+            local idx = i + k
+            if idx <= total then
+                if IsQuestDone(qIndex[idx]) then
+                    b = b + bitVal
+                    doneCount = doneCount + 1
+                end
+            end
+            bitVal = bitVal * 2
+        end
+        bytes[byteIdx] = b
+        if b ~= 0 then
+            lastNonZero = byteIdx
         end
     end
+
+    if lastNonZero == 0 then
+        return "", 0
+    end
+
+    local chars = {}
+    for i = 1, lastNonZero do
+        chars[i] = string.char(bytes[i])
+    end
+    return Base64UrlEncode(table.concat(chars)), doneCount
+end
+
+local function BuildGuideSnapshot(data)
+    local bitsetB64, doneCount = BuildCompletedBitsetB64()
 
     local active = {}
     for _, q in ipairs(data.quests or {}) do
@@ -280,13 +317,16 @@ local function BuildGuideSnapshot(data)
     local syncKey = ((char.name or "albureos"):lower()):gsub("[^a-z0-9]", "")
 
     local json = "{"
-        .. '"v":1'
+        .. '"v":2'
         .. ',"k":' .. JsonEscape(syncKey)
         .. ',"n":' .. JsonEscape(char.fullName or char.name or "Personaje")
         .. ',"r":' .. JsonEscape(char.race or "Skyborne")
         .. ',"c":' .. JsonEscape(char.class or "MAGE")
         .. ',"f":' .. JsonEscape(char.faction or "Alliance")
         .. ',"lv":' .. tostring(char.level or 1)
+        .. ',"xc":' .. tostring(xp.current or 0)
+        .. ',"xm":' .. tostring(xp.max or 0)
+        .. ',"xr":' .. tostring(xp.rested or 0)
         .. ',"xp":' .. tostring(xp.percent or 0)
         .. ',"g":' .. tostring(money.gold or 0)
         .. ',"m":' .. tostring(loc.mapID or 0)
@@ -297,14 +337,16 @@ local function BuildGuideSnapshot(data)
         .. ',"t":' .. tostring(data.meta and data.meta.epoch or 0)
         .. ',"ley":' .. (HasAttunedAura() and "true" or "false")
         .. ',"q":' .. JsonIntArray(active)
-        .. ',"d":' .. JsonIntArray(done)
+        .. ',"b":' .. JsonEscape(bitsetB64)
+        .. ',"dc":' .. tostring(doneCount)
         .. ',"s":' .. JsonStringArray(spells)
         .. "}"
 
-    local code = "CLW1:" .. Base64UrlEncode(json)
+    local code = "CLW2:" .. Base64UrlEncode(json)
     return {
         syncKey = syncKey,
-        done = done,
+        doneCount = doneCount,
+        bitset = bitsetB64,
         active = active,
         spells = spells,
         json = json,
@@ -319,13 +361,14 @@ end
 function Clow:ExportData()
     local prevPingPos = ClowCharacterData and ClowCharacterData.pingPos
     local prevPingHidden = ClowCharacterData and ClowCharacterData.pingHidden
+    local prevChar = ClowCharacterData and ClowCharacterData.character
 
     local data = {}
     local now = date and date("%Y-%m-%d %H:%M:%S") or "Desconocido"
     local nowTime = time and time() or 0
 
     data.meta = {
-        addonVersion = "1.7.0",
+        addonVersion = "1.8.0",
         timestamp = now,
         epoch = nowTime,
     }
@@ -341,9 +384,19 @@ function Clow:ExportData()
     local faction = (UnitFactionGroup and UnitFactionGroup("player")) or "Alliance"
     local level = (UnitLevel and UnitLevel("player")) or 0
     local currXP = (UnitXP and UnitXP("player")) or 0
-    local maxXP = (UnitXPMax and UnitXPMax("player")) or 1
+    local maxXP = (UnitXPMax and UnitXPMax("player")) or 0
     local restedXP = (GetXPExhaustion and GetXPExhaustion()) or 0
     local money = (GetMoney and GetMoney()) or 0
+
+    -- Proteger contra lecturas en 0 durante PLAYER_LOGOUT
+    if maxXP <= 1 and prevChar and prevChar.level == level and prevChar.xp and (prevChar.xp.max or 0) > 1 then
+        currXP = prevChar.xp.current or currXP
+        maxXP = prevChar.xp.max or maxXP
+        restedXP = prevChar.xp.rested or restedXP
+    end
+    if money == 0 and prevChar and prevChar.money and (prevChar.money.totalCopper or 0) > 0 and maxXP <= 1 then
+        money = prevChar.money.totalCopper
+    end
 
     data.character = {
         name = name,
@@ -603,7 +656,8 @@ function Clow:ExportData()
     if okGuide and guideSnap then
         data.guide = {
             syncKey = guideSnap.syncKey,
-            done = guideSnap.done,
+            doneCount = guideSnap.doneCount,
+            bitset = guideSnap.bitset,
             active = guideSnap.active,
             spells = guideSnap.spells,
             code = guideSnap.code,
@@ -753,16 +807,39 @@ local function RestorePingWidget()
 end
 
 -- =========================================================================
--- EVENTOS DEL ADDON (Cero automatización en gameplay)
+-- EVENTOS DEL ADDON (Actualización pasiva en caliente para evitar ceros en logout)
 -- =========================================================================
+local lastAutoExport = 0
+local function SafeAutoExport(force)
+    local now = GetTime and GetTime() or 0
+    if not force and (now - lastAutoExport) < 4 then
+        return
+    end
+    lastAutoExport = now
+    pcall(function() Clow:ExportData() end)
+end
+
 Clow:RegisterEvent("PLAYER_LOGIN")
+Clow:RegisterEvent("PLAYER_ENTERING_WORLD")
+Clow:RegisterEvent("PLAYER_XP_UPDATE")
+Clow:RegisterEvent("PLAYER_LEVEL_UP")
+Clow:RegisterEvent("QUEST_TURNED_IN")
+Clow:RegisterEvent("QUEST_LOG_UPDATE")
 Clow:RegisterEvent("PLAYER_LOGOUT")
 
 Clow:SetScript("OnEvent", function(self, event)
     if event == "PLAYER_LOGOUT" then
-        pcall(function() Clow:ExportData() end)
+        -- Solo guardar si no está en teardown en cero
+        if UnitXPMax and (UnitXPMax("player") or 0) > 1 then
+            pcall(function() Clow:ExportData() end)
+        end
     elseif event == "PLAYER_LOGIN" then
         RestorePingWidget()
+        SafeAutoExport(true)
+    elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_LEVEL_UP" or event == "QUEST_TURNED_IN" then
+        SafeAutoExport(true)
+    else
+        SafeAutoExport(false)
     end
 end)
 
@@ -859,11 +936,12 @@ local function ShowGuideCodeWindow(guideData)
     local g = guideData.guide or {}
     local ch = guideData.character or {}
     guideFrame.subText:SetText(string.format(
-        "|cff00ff00%s|r · Nv |cffffd700%d|r · %s · Misiones clave hechas: |cff38bdf8%d|r · Hechizos: |cff38bdf8%d|r",
+        "|cff00ff00%s|r · Nv |cffffd700%d|r (%.1f%%) · %s · Completadas: |cff38bdf8%d|r · Hechizos: |cff38bdf8%d|r",
         ch.fullName or "Personaje",
         ch.level or 1,
+        (ch.xp and ch.xp.percent) or 0,
         (guideData.location and guideData.location.zone) or "Azeroth",
-        g.done and #g.done or 0,
+        g.doneCount or 0,
         g.spells and #g.spells or 0
     ))
     guideFrame.urlBox:SetText(g.url or "")
@@ -915,7 +993,7 @@ SlashCmdList["CLOW"] = function(msg)
 
     if cmd == "status" or cmd == "estado" then
         if DEFAULT_CHAT_FRAME then
-            DEFAULT_CHAT_FRAME:AddMessage("|cff00e5ff=== Estado para Clow (v1.7.0) ===|r")
+            DEFAULT_CHAT_FRAME:AddMessage("|cff00e5ff=== Estado para Clow (v1.8.0) ===|r")
             DEFAULT_CHAT_FRAME:AddMessage(string.format("Nivel: |cffffd700%d|r (%.1f%%) | Oro: |cffffd700%dg %ds|r | Bolsas libres: |cffffd700%d/%d|r",
                 data.character.level, data.character.xp.percent, data.character.money.gold, data.character.money.silver,
                 data.inventory.freeSlots, data.inventory.totalSlots))
@@ -942,7 +1020,7 @@ SlashCmdList["CLOW"] = function(msg)
         end
     else
         if DEFAULT_CHAT_FRAME then
-            DEFAULT_CHAT_FRAME:AddMessage("|cff00e5ff[Clow Companion v1.7.0]:|r Datos listos. Usa |cffffd700/clow guia|r para copiar tu código al iPad.")
+            DEFAULT_CHAT_FRAME:AddMessage("|cff00e5ff[Clow Companion v1.8.0]:|r Datos matemáticos listos. Usa |cffffd700/clow guia|r para copiar tu código al iPad.")
             DEFAULT_CHAT_FRAME:AddMessage("|cffaaaaaaComandos: |cffffd700/clow status|r | |cffffd700/clow ping|r (mostrar/ocultar barra) | |cffffd700/reload|r (guardar en disco)|r")
         end
     end
