@@ -186,279 +186,179 @@ function renderLootButton(item, uid) {
 }
 
 // =========================================================================
-// VISTA 1: GPS POR CIRCUITO (SIN VUELOS INNECESARIOS + ICONOS ! / ? DE WOW)
+// VISTA 1: GUÍA EN TIEMPO REAL (3 LISTAS CLARAS: LISTAS / EN REGISTRO / POR COGER)
 // =========================================================================
-function renderGpsTab(opt) {
-  const rawSteps = opt.circuitSteps || [];
-  const activeSteps = rawSteps.filter((st) => !ackSteps.has(st.id));
+function renderRealTimeQuestRow(q, status) {
+  const note = prefs.notes?.[String(q.id)] || '';
+  const icon = status === 'ready' ? 'turnin-gold' : status === 'in-log' ? 'combat' : 'bang-gold';
+  const statusPill =
+    status === 'ready'
+      ? '<span class="badge badge-gold">LISTA PARA ENTREGAR</span>'
+      : status === 'in-log'
+        ? '<span class="badge badge-sky">EN TU REGISTRO</span>'
+        : '<span class="badge">POR COGER</span>';
 
-  if (!opt.chosenZone || activeSteps.length === 0) {
-    return `
-      <section class="gps-card">
-        <div class="gps-topbar">
-          <span class="step-counter">CIRCUITO COMPLETADO</span>
-          <button type="button" class="btn-zone-switch" command="show-modal" commandfor="zone-dialog" id="btn-open-zones">Cambiar zona ▾</button>
+  return `
+    <article class="rt-quest">
+      <div class="rt-quest-head">
+        ${wowMarker(icon)}
+        <div class="rt-quest-name">
+          <span class="diff-${q.diff}">[${q.lv}]</span> ${escapeHtml(q.n)}
+          ${q.en ? `<small style="color:var(--text-muted);font-weight:500;"> (${escapeHtml(q.en)})</small>` : ''}
         </div>
-        <h2 class="gps-title">¡Listo con este bloque de Nivel ${opt.lv}!</h2>
-        <p class="gps-subtitle">
-          Cuando subas de nivel o entregues tus misiones, tira <strong>/reload</strong> en WoW y pulsa <strong>Sincronizar</strong> arriba para calcular el siguiente tramo.
-        </p>
+        <span class="queue-xp">+${q.est ? '~' : ''}${fmtNum(q.effXp)} XP</span>
+      </div>
+
+      <div class="rt-quest-meta">
+        ${
+          status === 'to-pickup'
+            ? `<span>Coger: <strong>${escapeHtml(q.g || 'NPC')}</strong> <span class="coord-chip" style="padding:2px 7px;font-size:0.78rem;">${q.x}, ${q.y}</span></span>`
+            : ''
+        }
+        ${
+          status !== 'ready' && q.ox
+            ? `<span>Hacer en: <span class="coord-chip" style="padding:2px 7px;font-size:0.78rem;">${q.ox}, ${q.oy}</span></span>`
+            : ''
+        }
+        ${
+          q.t && !q.isRemoteTurnin
+            ? `<span>Entregar: <strong>${escapeHtml(q.t)}</strong> <span class="coord-chip" style="padding:2px 7px;font-size:0.78rem;">${q.tx}, ${q.ty}</span></span>`
+            : ''
+        }
+      </div>
+
+      ${
+        q.isRemoteTurnin
+          ? `<div class="no-fly-chip">${wowMarker('turnin-silver', 'wow-marker-sm')} <span>No vueles solo por esta — guárdala y entrégala al pasar por <strong>${escapeHtml(q.remoteZoneName)}</strong> (${escapeHtml(q.t)} · ${q.tx}, ${q.ty}).</span></div>`
+          : ''
+      }
+
+      ${note ? `<div class="note-banner" style="margin:2px 0;">📝 ${escapeHtml(note)}</div>` : ''}
+
+      <div class="rt-quest-foot">
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+          ${statusPill}
+          <span style="font-size:0.76rem;color:var(--text-muted);">${q.pctOfLevel}% del nivel</span>
+          ${q.chainXp > q.effXp ? `<span class="badge badge-gold">Cadena +${fmtNum(q.chainXp)}</span>` : ''}
+        </div>
+        <div style="display:flex;gap:4px;">
+          <button type="button" class="btn-ghost" data-note-qid="${q.id}">📝</button>
+          ${status === 'to-pickup' ? `<button type="button" class="btn-ghost" data-skip-qid="${q.id}">Omitir</button>` : ''}
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+function renderGpsTab(opt) {
+  if (!opt.chosenZone) {
+    return `
+      <section class="state-block">
+        <h2 class="state-title">Sin misiones pendientes en este nivel</h2>
+        <p class="state-sub">Tira <strong>/reload</strong> en WoW y pulsa <strong>Sincronizar</strong> arriba.</p>
       </section>
     `;
   }
 
-  let curIdx = activeSteps.findIndex((st) => st.id === focusedStepId);
-  if (curIdx < 0) curIdx = 0;
-  const step = activeSteps[curIdx];
-  const upcoming = activeSteps.filter((_, i) => i !== curIdx);
-
-  let heroInner = '';
-
-  if (step.kind === 'travel') {
-    heroInner = `
-      <div class="action-pill turnin">${wowMarker('travel', 'wow-marker-sm')} TRASLADO ÚNICO (${escapeHtml(step.badge)})</div>
-      <h2 class="gps-title">${escapeHtml(step.title)}</h2>
-      <p class="gps-subtitle" style="margin-block:10px 18px;font-size:0.94rem;color:#e0f2fe;">
-        ${escapeHtml(step.detail)}
-      </p>
-      <div class="gps-xp-row">
-        <span class="badge badge-sky">Te quedarás aquí todo el bloque sin volver a volar</span>
-        <span class="badge badge-gold">${opt.planQuests.length} misiones · +${fmtNum(opt.plannedWorldXP)} XP</span>
-      </div>
-      <button type="button" class="btn-hero-done" data-ack-step="${escapeHtml(step.id)}">
-        ✓ YA ESTOY EN ${escapeHtml(opt.chosenZone.zoneName.toUpperCase())}, SIGUIENTE →
-      </button>
-    `;
-  } else if (step.kind === 'pickup-batch') {
-    heroInner = `
-      <div class="action-pill accept">${wowMarker('bang-gold', 'wow-marker-sm')} RECOGE TODAS JUNTAS EN EL PUEBLO (SIN SALIR TODAVÍA)</div>
-      <h2 class="gps-title">${escapeHtml(step.title)}</h2>
-      <p class="gps-subtitle">Zona del pueblo alrededor de <strong>${step.x}, ${step.y}</strong> · Así sales a hacerlas todas en una sola vuelta.</p>
-
-      <div class="batch-list">
-        ${step.quests
-          .map(
-            (q) => `
-          <div class="batch-item">
-            ${wowMarker('bang-gold')}
-            <div class="batch-item-main">
-              <strong><span class="diff-${q.diff}">[${q.lv}]</span> ${escapeHtml(q.n)}</strong>
-              <small>Habla con <strong>${escapeHtml(q.g || 'NPC')}</strong> · +${fmtNum(q.effXp)} XP</small>
-            </div>
-            <span class="coord-chip">${q.x}, ${q.y}</span>
-          </div>
-        `
-          )
-          .join('')}
-      </div>
-
-      <button type="button" class="btn-hero-done" data-ack-step="${escapeHtml(step.id)}">
-        ✓ YA LAS COGÍ TODAS, EMPEZAR RECORRIDO →
-      </button>
-    `;
-  } else if (step.kind === 'turnin-batch') {
-    heroInner = `
-      <div class="action-pill accept">${wowMarker('turnin-gold', 'wow-marker-sm')} ENTREGA MASIVA EN EL PUEBLO</div>
-      <h2 class="gps-title">${escapeHtml(step.title)}</h2>
-      <p class="gps-subtitle">Todas se entregan aquí mismo en ${escapeHtml(step.zoneName)} (cero vuelos): <strong>+${fmtNum(step.totalXp)} XP de golpe</strong>.</p>
-
-      <div class="batch-list">
-        ${step.quests
-          .map(
-            (q) => `
-          <div class="batch-item">
-            ${wowMarker('turnin-gold')}
-            <div class="batch-item-main">
-              <strong>${escapeHtml(q.n)}</strong>
-              <small>Entrega a <strong>${escapeHtml(q.t)}</strong> · +${fmtNum(q.effXp)} XP</small>
-            </div>
-            <span class="coord-chip">${q.tx}, ${q.ty}</span>
-          </div>
-        `
-          )
-          .join('')}
-      </div>
-
-      <button type="button" class="btn-hero-done" data-ack-step="${escapeHtml(step.id)}">
-        ✓ TODAS ENTREGADAS →
-      </button>
-    `;
-  } else {
-    // Paso de misión individual
-    const q = step.quest;
-    const note = prefs.notes?.[String(q.id)] || '';
-    const needPickup = !q.inLog && !step.alreadyBatchedPickup;
-
-    heroInner = `
-      <div class="action-pill ${needPickup ? 'accept' : 'turnin'}">
-        ${needPickup ? `${wowMarker('bang-gold', 'wow-marker-sm')} COGE Y HAZ ESTA MISIÓN` : `${wowMarker('combat', 'wow-marker-sm')} COMPLETA EN EL RECORRIDO`}
-      </div>
-
-      <h2 class="gps-title">
-        <span class="diff-${q.diff}">[${q.lv}]</span> ${escapeHtml(q.n)}
-      </h2>
-      ${q.en ? `<p class="gps-subtitle">${escapeHtml(q.en)}</p>` : ''}
-
-      <div class="gps-directions">
-        ${
-          needPickup
-            ? `
-          <div class="gps-step-line">
-            <div class="gps-step-badge">${wowMarker('bang-gold')}</div>
-            <div>
-              <strong>Cógela con ${escapeHtml(q.g || 'NPC')}</strong>
-              <small>${escapeHtml(q.zoneName)}</small>
-            </div>
-            <span class="coord-chip">${q.x}, ${q.y}</span>
-          </div>
-        `
-            : ''
-        }
-
-        ${
-          q.ox
-            ? `
-          <div class="gps-step-line">
-            <div class="gps-step-badge">${wowMarker('combat')}</div>
-            <div>
-              <strong>Completa el objetivo aquí</strong>
-              <small>${escapeHtml(ZONES[String(q.om)] || q.zoneName)}</small>
-            </div>
-            <span class="coord-chip">${q.ox}, ${q.oy}</span>
-          </div>
-        `
-            : ''
-        }
-
-        ${
-          q.t && !step.isRemoteTurnin
-            ? `
-          <div class="gps-step-line">
-            <div class="gps-step-badge">${wowMarker('turnin-gold')}</div>
-            <div>
-              <strong>Entrégala al volver al pueblo a ${escapeHtml(q.t)}</strong>
-              <small>En ${escapeHtml(q.zoneName)} (sin volar)</small>
-            </div>
-            <span class="coord-chip">${q.tx}, ${q.ty}</span>
-          </div>
-        `
-            : ''
-        }
-
-        ${
-          step.isRemoteTurnin
-            ? `
-          <div class="no-fly-chip">
-            ${wowMarker('turnin-silver', 'wow-marker-sm')}
-            <span><strong>No vueles solo por esta:</strong> guárdala lista y entrégala cuando vayas a <strong>${escapeHtml(step.remoteZoneName)}</strong> (${escapeHtml(q.t)} · ${q.tx}, ${q.ty}).</span>
-          </div>
-        `
-            : ''
-        }
-      </div>
-
-      <div class="gps-xp-row">
-        <span class="badge badge-sky">+${q.est ? '~' : ''}${fmtNum(q.effXp)} XP (${q.pctOfLevel}% nivel)</span>
-        ${q.chainXp > q.effXp ? `<span class="badge badge-gold">Abre cadena: +${fmtNum(q.chainXp)} XP</span>` : ''}
-      </div>
-
-      ${note ? `<div class="note-banner">📝 ${escapeHtml(note)}</div>` : ''}
-
-      <button type="button" class="btn-hero-done" data-done-qid="${q.id}">
-        ✓ LISTO, SIGUIENTE PASO →
-      </button>
-
-      <div class="gps-secondary">
-        <button type="button" class="btn-ghost" data-skip-qid="${q.id}">Saltar esta misión</button>
-        <button type="button" class="btn-ghost" data-note-qid="${q.id}">📝 ${note ? 'Editar nota' : 'Añadir nota'}</button>
-      </div>
-    `;
-  }
+  const travel = opt.chosenZone.travelAdvice;
 
   return `
-    <section class="gps-card">
-      <div class="gps-topbar">
-        <span class="step-counter">PASO ${curIdx + 1} DE ${activeSteps.length} · ${escapeHtml(continentLabel(opt.chosenZone.continent))}</span>
-        <button type="button" class="btn-zone-switch" command="show-modal" commandfor="zone-dialog" id="btn-open-zones">
-          📍 ${escapeHtml(opt.chosenZone.zoneName)} ▾
-        </button>
+    <section class="zone-banner">
+      <div>
+        <h2>📍 ${escapeHtml(opt.chosenZone.zoneName)}</h2>
+        <p>
+          ${escapeHtml(continentLabel(opt.chosenZone.continent))}
+          ${travel ? ` · ${escapeHtml(travel.badge)}` : ' · Estás en esta zona'}
+          · Plan cubre <strong>${opt.coveragePct}%</strong> para Nv ${opt.lv + 1}
+        </p>
       </div>
-      ${heroInner}
+      <button type="button" class="btn-zone-switch" command="show-modal" commandfor="zone-dialog" id="btn-open-zones">
+        Cambiar zona ▾
+      </button>
     </section>
 
-    <section class="queue-section">
-      <div class="section-head">
-        <h2>Próximos pasos del circuito (${upcoming.length})</h2>
+    ${
+      travel
+        ? `
+      <div class="summary-foot" style="display:flex;align-items:center;gap:10px;margin-block-start:10px;">
+        ${wowMarker('travel')}
+        <span><strong>Cómo ir sin perder tiempo:</strong> ${escapeHtml(travel.text)}</span>
       </div>
-      <div class="queue-list">
-        ${upcoming
-          .map((st, idx) => {
-            if (st.kind === 'pickup-batch') {
-              return `
-                <button type="button" class="queue-row" data-focus-step="${escapeHtml(st.id)}">
-                  ${wowMarker('bang-gold')}
-                  <span class="queue-main">
-                    <div class="queue-title">${escapeHtml(st.title)}</div>
-                    <div class="queue-sub">Pueblo (${st.x}, ${st.y}) · Coger todas antes de salir</div>
-                  </span>
-                  <span class="queue-xp">+${fmtNum(st.totalXp)}</span>
-                </button>
-              `;
-            }
-            if (st.kind === 'turnin-batch') {
-              return `
-                <button type="button" class="queue-row" data-focus-step="${escapeHtml(st.id)}">
-                  ${wowMarker('turnin-gold')}
-                  <span class="queue-main">
-                    <div class="queue-title">${escapeHtml(st.title)}</div>
-                    <div class="queue-sub">Vuelve al pueblo y entrega todo junto</div>
-                  </span>
-                  <span class="queue-xp">+${fmtNum(st.totalXp)}</span>
-                </button>
-              `;
-            }
-            if (st.kind === 'travel') {
-              return `
-                <button type="button" class="queue-row" data-focus-step="${escapeHtml(st.id)}">
-                  ${wowMarker('travel')}
-                  <span class="queue-main">
-                    <div class="queue-title">${escapeHtml(st.title)}</div>
-                    <div class="queue-sub">${escapeHtml(st.badge)}</div>
-                  </span>
-                </button>
-              `;
-            }
-            const q = st.quest;
-            const iconType = q.inLog || st.alreadyBatchedPickup ? 'combat' : 'bang-gold';
-            return `
-              <button type="button" class="queue-row" data-focus-step="${escapeHtml(st.id)}">
-                ${wowMarker(iconType)}
-                <span class="queue-main">
-                  <div class="queue-title"><span class="diff-${q.diff}">[${q.lv}]</span> ${escapeHtml(q.n)}</div>
-                  <div class="queue-sub">
-                    ${q.ox ? `Objetivo (${q.ox}, ${q.oy})` : `${escapeHtml(q.g || 'NPC')} (${q.x}, ${q.y})`}
-                    ${st.isRemoteTurnin ? ` · Entregar después en ${escapeHtml(st.remoteZoneName)}` : ''}
-                  </div>
-                </span>
-                <span class="queue-xp">+${fmtNum(q.effXp)}</span>
-              </button>
-            `;
-          })
+    `
+        : ''
+    }
+
+    ${
+      opt.zoneReadyTurnin.length
+        ? `
+      <section class="state-block ready">
+        <div class="state-header">
+          <h3 class="state-title">${wowMarker('turnin-gold')} Listas para entregar (${opt.zoneReadyTurnin.length})</h3>
+          <span class="badge badge-gold">+${fmtNum(opt.zoneReadyTurnin.reduce((s, q) => s + q.effXp, 0))} XP</span>
+        </div>
+        <p class="state-sub">Ya las completaste en WoW — solo pasa a cobrar la XP (desaparecen solas al entregar y tirar /reload).</p>
+        <div class="queue-list">
+          ${opt.zoneReadyTurnin.map((q) => renderRealTimeQuestRow(q, 'ready')).join('')}
+        </div>
+      </section>
+    `
+        : ''
+    }
+
+    <section class="state-block in-log">
+      <div class="state-header">
+        <h3 class="state-title">${wowMarker('combat')} Ya las tienes en tu registro (${opt.zoneInProgress.length})</h3>
+        <span class="badge badge-sky">+${fmtNum(opt.zoneInProgress.reduce((s, q) => s + q.effXp, 0))} XP</span>
+      </div>
+      ${
+        opt.zoneInProgress.length
+          ? `
+        <p class="state-sub">Estas misiones <strong>ya están aceptadas en tu Quest Log de WoW</strong>. Solo complétalas y entrégalas.</p>
+        <div class="queue-list">
+          ${opt.zoneInProgress.map((q) => renderRealTimeQuestRow(q, 'in-log')).join('')}
+        </div>
+      `
+          : `<p class="state-sub" style="margin-block-end:0;">No tienes misiones de ${escapeHtml(opt.chosenZone.zoneName)} aceptadas todavía. Recoge las de abajo primero.</p>`
+      }
+    </section>
+
+    <section class="state-block to-pickup">
+      <div class="state-header">
+        <h3 class="state-title">${wowMarker('bang-gold')} Te faltan por coger aquí (${opt.zoneToPickup.length})</h3>
+        <span class="badge badge-gold">+${fmtNum(opt.zoneToPickup.reduce((s, q) => s + q.effXp, 0))} XP</span>
+      </div>
+      ${
+        opt.zoneToPickup.length
+          ? `
+        <p class="state-sub">Aún <strong>NO las tienes en tu registro</strong>. Recógelas agrupadas por pueblo antes de salir a matar bichos.</p>
+        ${opt.pickupGroups
+          .map(
+            (grp, gIdx) => `
+          <div class="hub-cluster-label">
+            ${grp.quests.length > 1 ? `Pueblo / Hub #${gIdx + 1} (alrededor de ${grp.x}, ${grp.y} · coge estas ${grp.quests.length} juntas)` : `NPC suelto (${grp.x}, ${grp.y})`}
+          </div>
+          <div class="queue-list">
+            ${grp.quests.map((q) => renderRealTimeQuestRow(q, 'to-pickup')).join('')}
+          </div>
+        `
+          )
           .join('')}
-      </div>
-
-      <div class="legend-strip" aria-label="Significado de iconos">
-        <span class="legend-item">${wowMarker('bang-gold', 'wow-marker-sm')} Coger misión</span>
-        <span class="legend-item">${wowMarker('combat', 'wow-marker-sm')} Completar en zona</span>
-        <span class="legend-item">${wowMarker('turnin-gold', 'wow-marker-sm')} Entregar aquí</span>
-        <span class="legend-item">${wowMarker('turnin-silver', 'wow-marker-sm')} Guardar (no volar aún)</span>
-        <span class="legend-item">${wowMarker('bang-blue', 'wow-marker-sm')} Mazmorra / Especial</span>
-      </div>
-
-      <div class="summary-foot">
-        <strong>Por qué elegimos ${escapeHtml(opt.chosenZone.zoneName)}:</strong> está en tu mismo continente (<strong>${escapeHtml(continentLabel(opt.chosenZone.continent))}</strong>) para evitar vuelos innecesarios y sus <strong>${opt.planQuests.length} misiones</strong>${opt.pinnedDungeonXP > 0 ? ' + DGs' : ''} cubren el <strong>${opt.coveragePct}%</strong> de tu barra para <strong>Nivel ${opt.lv + 1}</strong>.
-      </div>
+      `
+          : `<p class="state-sub" style="margin-block-end:0;">¡Ya tienes cubierto todo lo necesario en esta zona! Al entregar y hacer /reload se actualizará sola.</p>`
+      }
     </section>
+
+    <div class="legend-strip" aria-label="Significado de iconos">
+      <span class="legend-item">${wowMarker('turnin-gold', 'wow-marker-sm')} Lista para entregar</span>
+      <span class="legend-item">${wowMarker('combat', 'wow-marker-sm')} Ya la tienes en WoW</span>
+      <span class="legend-item">${wowMarker('bang-gold', 'wow-marker-sm')} Te falta por coger</span>
+      <span class="legend-item">${wowMarker('turnin-silver', 'wow-marker-sm')} Guardar (no volar aún)</span>
+      <span class="legend-item">${wowMarker('bang-blue', 'wow-marker-sm')} Mazmorra / Especial</span>
+    </div>
+
+    <div class="summary-foot">
+      <strong>Cómo se actualiza sola:</strong> no tienes que ir marcando nada a mano. Juega normal en WoW y cada vez que aceptes, completes o entregues misiones tira <strong>/reload</strong> — tu Mac lo sube automático y en el iPad tocas <strong>↻ Sincronizar</strong>.
+    </div>
   `;
 }
 

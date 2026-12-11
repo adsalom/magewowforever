@@ -2,7 +2,7 @@
 ## Title: |cff00e5ffClow|r Companion
 ## Notes: Organizador y exportador matemático de estado, XP y misiones para Clow
 ## Author: Clow & Lucho
-## Version: 1.8.0
+## Version: 1.8.1
 ## SavedVariables: ClowGlobalData
 ## SavedVariablesPerCharacter: ClowCharacterData
 

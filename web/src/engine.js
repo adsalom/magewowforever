@@ -402,6 +402,7 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
 
   const doneSet = buildCompletedSet(snapshot, prefs);
   const activeSet = new Set((snapshot?.q || []).map(Number));
+  const readySet = new Set((snapshot?.qc || []).map(Number));
   const skippedSet = new Set((prefs?.skipped || []).map(Number));
   const pinnedDgSet = new Set(prefs?.pinnedDungeons || []);
   const spellSet = new Set(snapshot?.s || []);
@@ -531,6 +532,9 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
       diff: questDifficulty(lv, q.lv),
       zoneName: ZONES[String(q.m)] || `Mapa ${q.m}`,
       inLog: activeSet.has(q.id),
+      isReadyTurnin: readySet.has(q.id),
+      isRemoteTurnin: Boolean(q.tm && q.tm !== q.m),
+      remoteZoneName: q.tm && q.tm !== q.m ? ZONES[String(q.tm)] || `Mapa ${q.tm}` : null,
       pctOfLevel: maxXP > 0 ? Math.round((effXp / maxXP) * 1000) / 10 : 0
     };
 
@@ -691,6 +695,28 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
   const coveragePct = remainingXP > 0 ? Math.min(100, Math.round((totalCoveredXP / remainingXP) * 100)) : 100;
   const circuitSteps = buildCircuitSteps(planQuests, snapshot, chosenZoneObj);
 
+  // Separar el plan de la zona en 3 estados 100% reales de WoW (cero confusión):
+  // 1) Listas para entregar (? amarillo)
+  // 2) Ya las tienes en tu registro en progreso (⚔️)
+  // 3) Te faltan por coger en esta zona (! amarillo)
+  const zoneReadyTurnin = planQuests.filter((q) => q.inLog && q.isReadyTurnin);
+  const zoneInProgress = planQuests.filter((q) => q.inLog && !q.isReadyTurnin);
+  const zoneToPickup = planQuests.filter((q) => !q.inLog);
+
+  // Agrupar las "Por coger" por pueblo cercano (<= 14 coords) para cogerlas juntas
+  const pickupGroups = [];
+  for (const q of zoneToPickup) {
+    let grp = pickupGroups.find((g) => Math.hypot((q.x || 50) - g.x, (q.y || 50) - g.y) <= 14);
+    if (grp) {
+      grp.quests.push(q);
+      grp.x = Math.round((grp.quests.reduce((s, i) => s + (i.x || 50), 0) / grp.quests.length) * 10) / 10;
+      grp.y = Math.round((grp.quests.reduce((s, i) => s + (i.y || 50), 0) / grp.quests.length) * 10) / 10;
+    } else {
+      pickupGroups.push({ x: q.x || 50, y: q.y || 50, quests: [q] });
+    }
+  }
+  pickupGroups.sort((a, b) => b.quests.length - a.quests.length);
+
   return {
     lv,
     currXP,
@@ -711,6 +737,10 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
     chosenZone: chosenZoneObj,
     bridgeZone,
     planQuests,
+    zoneReadyTurnin,
+    zoneInProgress,
+    zoneToPickup,
+    pickupGroups,
     circuitSteps,
     deferredQuests,
     activeWorldQuests,

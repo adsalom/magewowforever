@@ -406,6 +406,105 @@
   }
   .legend-item { display: inline-flex; align-items: center; gap: 5px; }
 
+  .state-block {
+    margin-block-start: 16px;
+    padding: 16px;
+    border-radius: var(--radius-lg);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+  }
+  .state-block.ready {
+    border-color: rgba(250, 204, 21, 0.65);
+    background: linear-gradient(180deg, rgba(66, 48, 8, 0.35), rgba(14, 27, 50, 0.92));
+  }
+  .state-block.in-log {
+    border-color: rgba(56, 189, 248, 0.5);
+  }
+  .state-block.to-pickup {
+    border-color: rgba(212, 175, 55, 0.38);
+  }
+
+  .state-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-block-end: 12px;
+  }
+  .state-title {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--text-main);
+  }
+  .state-sub {
+    margin: 0 0 12px;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+  }
+
+  .rt-quest {
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(5, 11, 23, 0.8);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .rt-quest-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .rt-quest-name {
+    flex: 1;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: var(--text-main);
+  }
+  .rt-quest-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+  .rt-quest-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-block-start: 2px;
+  }
+
+  .zone-banner {
+    margin-block-start: 14px;
+    padding: 14px 16px;
+    border-radius: var(--radius-lg);
+    background: linear-gradient(135deg, rgba(16, 36, 70, 0.94), rgba(9, 19, 38, 0.96));
+    border: 1px solid var(--border-gold);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .zone-banner h2 { margin: 0; font-size: 1.12rem; color: var(--text-gold); }
+  .zone-banner p { margin: 3px 0 0; font-size: 0.81rem; color: var(--sky-bright); }
+
+  .hub-cluster-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-gold);
+    margin: 12px 0 6px;
+    letter-spacing: 0.02em;
+  }
+
   .no-fly-chip {
     display: inline-flex;
     align-items: center;

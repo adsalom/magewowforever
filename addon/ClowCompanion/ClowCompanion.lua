@@ -296,9 +296,13 @@ local function BuildGuideSnapshot(data)
     local bitsetB64, doneCount = BuildCompletedBitsetB64()
 
     local active = {}
+    local readyTurnin = {}
     for _, q in ipairs(data.quests or {}) do
         if q.questID and q.questID > 0 then
             active[#active + 1] = q.questID
+            if q.isComplete then
+                readyTurnin[#readyTurnin + 1] = q.questID
+            end
         end
     end
 
@@ -337,6 +341,7 @@ local function BuildGuideSnapshot(data)
         .. ',"t":' .. tostring(data.meta and data.meta.epoch or 0)
         .. ',"ley":' .. (HasAttunedAura() and "true" or "false")
         .. ',"q":' .. JsonIntArray(active)
+        .. ',"qc":' .. JsonIntArray(readyTurnin)
         .. ',"b":' .. JsonEscape(bitsetB64)
         .. ',"dc":' .. tostring(doneCount)
         .. ',"s":' .. JsonStringArray(spells)
@@ -368,7 +373,7 @@ function Clow:ExportData()
     local nowTime = time and time() or 0
 
     data.meta = {
-        addonVersion = "1.8.0",
+        addonVersion = "1.8.1",
         timestamp = now,
         epoch = nowTime,
     }
