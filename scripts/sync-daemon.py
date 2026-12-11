@@ -27,10 +27,11 @@ def parse_clow_lua(path):
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         txt = f.read()
 
-    # Si v1.7.0 ya generó data.guide.json, usarlo directo
+    # Si v1.7.0+ ya generó data.guide.json, usarlo directo (preservando UTF-8 español)
     m_json = re.search(r'\["guide"\]\s*=\s*\{.*?\["json"\]\s*=\s*"((?:[^"\\]|\\.)*)"', txt, re.S)
     if m_json:
-        raw_json = bytes(m_json.group(1), "utf-8").decode("unicode_escape")
+        unesc_map = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "\\": "\\"}
+        raw_json = re.sub(r"\\(.)", lambda m: unesc_map.get(m.group(1), m.group(1)), m_json.group(1))
         return json.loads(raw_json)
 
     # Fallback compatible con v1.6.1
@@ -137,6 +138,7 @@ def watch_loop():
                     time.sleep(0.3)  # esperar fin de escritura de WoW
                     payload = parse_clow_lua(path)
                     if payload.get("c") == "MAGE" and payload.get("f") == "Alliance":
+                        cfg = load_config()
                         res = upload_payload(cfg, payload)
                         print(f"[cambio] {payload['n']} (Nv {payload['lv']}) -> {res}", flush=True)
             except Exception as exc:
