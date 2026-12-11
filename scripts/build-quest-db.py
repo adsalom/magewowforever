@@ -180,6 +180,36 @@ def download_icon_file(icon_name):
     return False
 
 
+def strip_nested_braces(text):
+    """Elimina subtablas `{...}` anidadas para leer solo los campos de nivel superior de una quest Lua."""
+    out = []
+    depth = 0
+    in_str = False
+    esc = False
+    for ch in text:
+        if in_str:
+            if depth == 0:
+                out.append(ch)
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+            if depth == 0:
+                out.append(ch)
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            out.append(ch)
+    return "".join(out)
+
+
 def split_lua_array_blocks(text):
     """Divide elementos de nivel superior `{ ... }` dentro de una tabla Lua respetando anidamiento arbitrario."""
     blocks = []
@@ -251,29 +281,30 @@ def parse_dungeons_fdj(xp_map, chains_map):
             q_array_list = split_lua_array_blocks(block[brace_open:])
             q_inner = q_array_list[0] if q_array_list else ""
             for qtxt in split_lua_array_blocks(q_inner):
-                id_m = re.search(r"(?<!\w)id\s*=\s*(\d+)", qtxt)
-                name_m = re.search(r'(?<!\w)name\s*=\s*"([^"]+)"', qtxt)
+                top = strip_nested_braces(qtxt)
+                id_m = re.search(r"(?<!\w)id\s*=\s*(\d+)", top)
+                name_m = re.search(r'(?<!\w)name\s*=\s*"([^"]+)"', top)
                 if not id_m or not name_m:
                     continue
                 qid = int(id_m.group(1))
                 if qid in seen_qids:
                     continue
-                fac_m = re.search(r'faction\s*=\s*"([^"]+)"', qtxt)
+                fac_m = re.search(r'faction\s*=\s*"([^"]+)"', top)
                 fac = fac_m.group(1) if fac_m else "Both"
                 if fac == "Horde":
                     continue
-                note_m = re.search(r'note\s*=\s*"([^"]+)"', qtxt)
+                note_m = re.search(r'note\s*=\s*"([^"]+)"', top)
                 note = note_m.group(1) if note_m else ""
                 if any(k in note.lower() for k in ("paladin class quest", "warlock class quest", "druid class quest", "warrior class quest", "shaman class quest")):
                     continue
-                pickup_m = re.search(r'pickup\s*=\s*"([^"]+)"', qtxt)
+                pickup_m = re.search(r'pickup\s*=\s*"([^"]+)"', top)
                 pickup = pickup_m.group(1) if pickup_m else ""
                 if any(k in pickup.lower() for k in ("paladin trainer", "warlock trainer", "druid trainer", "shaman trainer")):
                     continue
 
-                qlvl_m = re.search(r"(?<!\w)level\s*=\s*(\d+)", qtxt)
-                req_m = re.search(r"(?<!\w)requires\s*=\s*(\d+)", qtxt)
-                fb_xp_m = re.search(r"liveXPFallback\s*=\s*(\d+)", qtxt)
+                qlvl_m = re.search(r"(?<!\w)level\s*=\s*(\d+)", top)
+                req_m = re.search(r"(?<!\w)requires\s*=\s*(\d+)", top)
+                fb_xp_m = re.search(r"liveXPFallback\s*=\s*(\d+)", top)
 
                 xp_entry = xp_map.get(qid)
                 qlvl = xp_entry[0] if xp_entry else (int(qlvl_m.group(1)) if qlvl_m else min_lv + 2)

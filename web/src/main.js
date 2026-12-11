@@ -2,7 +2,6 @@ import './styles.css';
 import {
   KEY_SPELLS,
   QUEST_BY_ID,
-  QUEST_INDEX,
   ZONES,
   decodeCodeString,
   getSavedSyncId,
@@ -39,10 +38,11 @@ if (probe.popover !== 'hint') {
   );
 }
 
-let currentTab = 'plan';
+let currentTab = 'gps';
 let snapshot = loadSavedState();
 let prefs = loadLocalPrefs();
-let statusToast = '';
+let toastMsg = '';
+let focusedQuestId = null;
 let showAllDungeons = false;
 
 function fmtNum(n) {
@@ -71,17 +71,7 @@ function qualityTextClass(q) {
   return '';
 }
 
-function formatDate(epoch) {
-  if (!epoch) return 'Sin fecha';
-  return new Date(epoch * 1000).toLocaleString('es-ES', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-}
-
-async function persistPrefsToCloud() {
+async function persistPrefs() {
   saveLocalPrefs(prefs);
   const key = snapshot?.k || getSavedSyncId();
   if (!key) return;
@@ -108,10 +98,10 @@ async function loadCloudData(syncId, silent = true) {
         payload.source = 'cloudflare-kv';
         snapshot = payload;
         saveSnapshot(payload);
-        statusToast = `Sincronizado ${payload.n} (Nv ${payload.lv}) desde Cloudflare KV.`;
+        if (!silent) toastMsg = `Actualizado: ${payload.n} (Nivel ${payload.lv}).`;
       }
     } else if (!silent) {
-      throw new Error('No hay datos en Cloudflare para ese ID.');
+      throw new Error('Aún no hay datos guardados para ese personaje.');
     }
     if (prRes.ok) {
       const cloudPrefs = await prRes.json();
@@ -133,10 +123,10 @@ function initFromUrl() {
       const decoded = decodeCodeString(hash);
       snapshot = decoded;
       saveSnapshot(decoded);
-      statusToast = `Código portátil cargado: ${decoded.n} (Nv ${decoded.lv}).`;
+      toastMsg = `Sincronizado ${decoded.n} (Nivel ${decoded.lv}).`;
       history.replaceState(null, '', window.location.pathname + window.location.search);
     } catch (err) {
-      statusToast = `Error en código: ${err.message}`;
+      toastMsg = `Error leyendo código: ${err.message}`;
     }
   } else {
     const params = new URLSearchParams(window.location.search);
@@ -158,148 +148,166 @@ function renderLootButton(item, uid) {
     <div id="${tipId}" popover="hint" role="tooltip" class="wow-tooltip">
       <strong class="${qualityTextClass(item.quality)}">${escapeHtml(item.name)}</strong><br />
       <small style="color:var(--sky-bright)">${escapeHtml(item.slot)} · ID #${item.id || ''}</small>
-      <p style="margin:6px 0 0;color:var(--text-main);">Icono y calidad verificados en WoW Forever (dataEnv=16).</p>
     </div>
   `;
 }
 
-function renderQuestCard(q, index, isDeferred = false) {
-  const note = prefs.notes?.[String(q.id)] || '';
-  const penaltyTag = q.factor < 1 ? ` · ${Math.round(q.factor * 100)}% XP` : '';
-  const estTag = q.est ? '~' : '';
-  const chainBonus = q.chainXp > q.effXp ? `<span class="badge badge-sky">Cadena: +${fmtNum(q.chainXp)} XP</span>` : '';
+// =========================================================================
+// VISTA 1: GPS PASO A PASO (IMPOSIBLE PERDERSE)
+// =========================================================================
+function renderGpsTab(opt) {
+  const list = opt.planQuests;
+
+  if (!opt.chosenZone || list.length === 0) {
+    return `
+      <section class="gps-card">
+        <div class="gps-topbar">
+          <span class="step-counter">OBJETIVO DE NIVEL CUMPLIDO</span>
+          <button type="button" class="btn-zone-switch" command="show-modal" commandfor="zone-dialog" id="btn-open-zones">Cambiar zona ▾</button>
+        </div>
+        <h2 class="gps-title">¡Ya cubriste el 100% del Nivel ${opt.lv}!</h2>
+        <p class="gps-subtitle">
+          ${opt.pinnedDungeons.length ? `Tus mazmorras planeadas (${opt.pinnedDungeons.map((d) => d.name).join(', ')}) ya te dan +${fmtNum(opt.pinnedDungeonXP)} XP para subir a Nivel ${opt.lv + 1}.` : 'Cuando subas de nivel, tira /reload en WoW y pulsa Sincronizar arriba.'}
+        </p>
+      </section>
+    `;
+  }
+
+  // Elegir paso activo (el primero de la lista o el que tocó el usuario)
+  let activeIdx = list.findIndex((q) => q.id === focusedQuestId);
+  if (activeIdx < 0) activeIdx = 0;
+  const activeQ = list[activeIdx];
+  const note = prefs.notes?.[String(activeQ.id)] || '';
+  const upcoming = list.filter((_, i) => i !== activeIdx);
 
   return `
-    <article class="quest-card ${q.inLog ? 'in-log' : ''}">
-      <div class="quest-top">
-        <div class="quest-name">
-          ${!isDeferred ? `<span style="color:var(--text-muted);margin-inline-end:6px;">#${index + 1}</span>` : ''}
-          <span class="diff-${q.diff}">[${q.lv}]</span>
-          ${escapeHtml(q.n)}
-          ${q.inLog ? '<span class="badge badge-gold" style="margin-inline-start:6px;">En registro</span>' : ''}
-        </div>
-        <div class="quest-xp">
-          +${estTag}${fmtNum(q.effXp)} XP <small style="color:var(--text-muted);font-weight:500;">(${q.pctOfLevel}%${penaltyTag})</small>
-        </div>
-      </div>
-
-      <div class="quest-coords">
-        <span>Coger: <strong>${escapeHtml(q.g || 'NPC')}</strong> <code>${q.x}, ${q.y}</code></span>
-        ${q.ox ? `<span>Objetivo: <code>${q.ox}, ${q.oy}</code></span>` : ''}
-        ${q.t ? `<span>Entregar: <strong>${escapeHtml(q.t)}</strong> <code>${q.tx}, ${q.ty}</code>${q.tm && q.tm !== q.m ? ` (${escapeHtml(ZONES[String(q.tm)] || '')})` : ''}</span>` : ''}
-      </div>
-
-      ${note ? `<div class="quest-note">📝 ${escapeHtml(note)}</div>` : ''}
-
-      <div class="quest-actions">
-        ${chainBonus}
-        ${!isDeferred ? `<span class="badge">Acumulado: ${q.cumulativePct}%</span>` : ''}
-        <button type="button" class="btn btn-sm btn-ok" data-done-qid="${q.id}" style="margin-inline-start:auto;">✅ Hecha</button>
-        <button type="button" class="btn btn-sm btn-danger" data-skip-qid="${q.id}">🚫 Omitir</button>
-        <button type="button" class="btn btn-sm" data-note-qid="${q.id}">📝 Nota</button>
-      </div>
-    </article>
-  `;
-}
-
-function renderPlanTab(opt) {
-  const currPct = opt.maxXP > 0 ? (opt.currXP / opt.maxXP) * 100 : 0;
-  const dgPct = opt.maxXP > 0 ? Math.min(100 - currPct, (opt.pinnedDungeonXP / opt.maxXP) * 100) : 0;
-  const worldPct = opt.maxXP > 0 ? Math.min(100 - currPct - dgPct, (opt.plannedWorldXP / opt.maxXP) * 100) : 0;
-
-  return `
-    <section class="panel" style="margin-block-end:14px;">
-      <div class="section-head" style="margin-block-start:0;">
-        <h2>Presupuesto Matemático: Nivel ${opt.lv} → ${opt.lv + 1}</h2>
-        <span class="badge ${opt.coveragePct >= 100 ? 'badge-ok' : 'badge-gold'}">
-          Cobertura: ${opt.coveragePct}% (${fmtNum(opt.remainingXP)} XP faltantes)
-        </span>
-      </div>
-
-      <div class="xp-track" aria-label="Cobertura matemática del nivel actual">
-        <div class="xp-seg-curr" style="inline-size:${currPct.toFixed(1)}%;"></div>
-        <div class="xp-seg-dg" style="inline-size:${dgPct.toFixed(1)}%;"></div>
-        <div class="xp-seg-world" style="inline-size:${worldPct.toFixed(1)}%;"></div>
-      </div>
-
-      <div class="xp-legend">
-        <span><i class="dot" style="background:#a855f7"></i>XP actual: <strong>${fmtNum(opt.currXP)}</strong> (${opt.levelBarPct}%)</span>
-        ${opt.pinnedDungeonXP > 0 ? `<span><i class="dot" style="background:#fbbf24"></i>DGs planeadas (${opt.pinnedDungeons.length}): <strong>+${fmtNum(opt.pinnedDungeonXP)} XP</strong></span>` : ''}
-        <span><i class="dot" style="background:#38bdf8"></i>Lista optimizada (${opt.planQuests.length} quests): <strong>+${fmtNum(opt.plannedWorldXP)} XP</strong></span>
-        ${opt.restedXP > 0 ? `<span class="badge badge-sky">Descansada: +${fmtNum(opt.restedXP)} XP</span>` : ''}
-      </div>
-
-      <div class="tip-box" style="margin-block-end:0;">
-        <strong>Filtro activo:</strong> Se descartaron automáticamente <strong>${opt.discardedLowXpCount}</strong> misiones de nivel bajo/gris (&lt;60% XP) para no hacerte perder tiempo.
-        ${opt.pinnedDungeonXP > 0 ? ` Además se descontaron <strong>${fmtNum(opt.pinnedDungeonXP)} XP</strong> de tus mazmorras planeadas.` : ''}
-      </div>
-    </section>
-
-    <div class="section-head">
-      <h2>Top Hubs para Nivel ${opt.lv} (toca para cambiar)</h2>
-      <span class="badge">${opt.zoneRankings.length} zonas óptimas</span>
-    </div>
-
-    <div class="zone-pills">
-      ${opt.zoneRankings
-        .map(
-          (z, idx) => `
-        <button type="button" class="zone-pill" data-select-zone="${z.mapId}" aria-pressed="${opt.chosenZone?.mapId === z.mapId}">
-          <strong>#${idx + 1} ${escapeHtml(z.zoneName)}</strong>
-          <small>${z.questCount} quests · +${fmtNum(z.totalXp)} XP (Nv ~${z.avgLv})</small>
+    <section class="gps-card">
+      <div class="gps-topbar">
+        <span class="step-counter">PASO ${activeIdx + 1} DE ${list.length} · HAZ ESTO AHORA</span>
+        <button type="button" class="btn-zone-switch" command="show-modal" commandfor="zone-dialog" id="btn-open-zones">
+          📍 ${escapeHtml(opt.chosenZone.zoneName)} ▾
         </button>
-      `
-        )
-        .join('')}
-    </div>
-
-    ${
-      opt.chosenZone
-        ? `
-      <div class="section-head">
-        <h2>Lista exacta a hacer en ${escapeHtml(opt.chosenZone.zoneName)} (${opt.planQuests.length} quests)</h2>
-        ${opt.shortfallXP > 0 && opt.bridgeZone ? `<span class="badge badge-gold">Luego salta a ${escapeHtml(opt.bridgeZone.zoneName)} (+${fmtNum(opt.shortfallXP)} XP)</span>` : '<span class="badge badge-ok">Llena 100% del nivel</span>'}
       </div>
 
-      <div class="quest-list">
+      <div class="action-pill ${activeQ.inLog ? 'turnin' : 'accept'}">
+        ${activeQ.inLog ? '⚔️ YA LA TIENES · COMPLÉTALA Y ENTRÉGALA' : '🟡 ACEPTA Y HAZ ESTA MISIÓN'}
+      </div>
+
+      <h2 class="gps-title">
+        <span class="diff-${activeQ.diff}">[${activeQ.lv}]</span> ${escapeHtml(activeQ.n)}
+      </h2>
+      ${activeQ.en ? `<p class="gps-subtitle">${escapeHtml(activeQ.en)}</p>` : ''}
+
+      <div class="gps-directions">
         ${
-          opt.planQuests.length
-            ? opt.planQuests.map((q, idx) => renderQuestCard(q, idx, false)).join('')
-            : `<div class="panel"><p style="margin:0;color:var(--ok);">¡Tus mazmorras planeadas ya cubren el 100% de la XP para subir a Nivel ${opt.lv + 1}! No necesitas misiones de mundo abierto extra.</p></div>`
+          !activeQ.inLog
+            ? `
+          <div class="gps-step-line">
+            <div class="gps-step-badge">!</div>
+            <div>
+              <strong>Cógela con ${escapeHtml(activeQ.g || 'NPC')}</strong>
+              <small>En ${escapeHtml(activeQ.zoneName)}</small>
+            </div>
+            <span class="coord-chip">${activeQ.x}, ${activeQ.y}</span>
+          </div>
+        `
+            : ''
+        }
+
+        ${
+          activeQ.ox
+            ? `
+          <div class="gps-step-line">
+            <div class="gps-step-badge">⚔</div>
+            <div>
+              <strong>Zona donde se completa</strong>
+              <small>${escapeHtml(ZONES[String(activeQ.om)] || activeQ.zoneName)}</small>
+            </div>
+            <span class="coord-chip">${activeQ.ox}, ${activeQ.oy}</span>
+          </div>
+        `
+            : ''
+        }
+
+        ${
+          activeQ.t
+            ? `
+          <div class="gps-step-line">
+            <div class="gps-step-badge">?</div>
+            <div>
+              <strong>Entrégala a ${escapeHtml(activeQ.t)}</strong>
+              <small>${escapeHtml(ZONES[String(activeQ.tm)] || activeQ.zoneName)}</small>
+            </div>
+            <span class="coord-chip">${activeQ.tx}, ${activeQ.ty}</span>
+          </div>
+        `
+            : ''
         }
       </div>
 
-      ${
-        opt.deferredQuests.length
-          ? `
-        <details class="deferred-box">
-          <summary>Ver ${opt.deferredQuests.length} misiones omitidas automáticamente en ${escapeHtml(opt.chosenZone.zoneName)} (sobran porque ya llenaste el 100% del nivel)</summary>
-          <div class="quest-list" style="margin-block-start:10px;">
-            ${opt.deferredQuests.map((q, idx) => renderQuestCard(q, idx, true)).join('')}
-          </div>
-        </details>
-      `
-          : ''
-      }
-    `
-        : '<div class="panel"><p>No se encontraron zonas con misiones válidas para este nivel.</p></div>'
-    }
+      <div class="gps-xp-row">
+        <span class="badge badge-sky">+${activeQ.est ? '~' : ''}${fmtNum(activeQ.effXp)} XP (${activeQ.pctOfLevel}% del nivel)</span>
+        ${activeQ.chainXp > activeQ.effXp ? `<span class="badge badge-gold">Abre cadena: +${fmtNum(activeQ.chainXp)} XP</span>` : ''}
+        ${opt.pinnedDungeonXP > 0 ? `<span class="badge badge-ok">DG incluida: +${fmtNum(opt.pinnedDungeonXP)} XP</span>` : ''}
+      </div>
+
+      ${note ? `<div class="note-banner">📝 ${escapeHtml(note)}</div>` : ''}
+
+      <button type="button" class="btn-hero-done" data-done-qid="${activeQ.id}">
+        ✓ LISTO, SIGUIENTE PASO →
+      </button>
+
+      <div class="gps-secondary">
+        <button type="button" class="btn-ghost" data-skip-qid="${activeQ.id}">No quiero hacer esta (Saltar)</button>
+        <button type="button" class="btn-ghost" data-note-qid="${activeQ.id}">📝 ${note ? 'Editar nota' : 'Añadir nota'}</button>
+      </div>
+    </section>
+
+    <section class="queue-section">
+      <div class="section-head">
+        <h2>Próximos pasos (${upcoming.length}) — toca cualquiera para hacerlo antes</h2>
+      </div>
+      <div class="queue-list">
+        ${upcoming
+          .map(
+            (q, i) => `
+          <button type="button" class="queue-row" data-focus-qid="${q.id}">
+            <span class="queue-num">${i + 2}</span>
+            <span class="queue-main">
+              <div class="queue-title">
+                <span class="diff-${q.diff}">[${q.lv}]</span> ${escapeHtml(q.n)}
+              </div>
+              <div class="queue-sub">
+                ${q.inLog ? 'En registro · ' : `${escapeHtml(q.g || 'NPC')} (${q.x}, ${q.y})`}
+                ${q.t ? ` → ${escapeHtml(q.t)} (${q.tx}, ${q.ty})` : ''}
+              </div>
+            </span>
+            <span class="queue-xp">+${fmtNum(q.effXp)}</span>
+          </button>
+        `
+          )
+          .join('')}
+      </div>
+
+      <div class="summary-foot">
+        <strong>Resumen matemático:</strong> haciendo estas <strong>${list.length} misiones</strong>${opt.pinnedDungeonXP > 0 ? ' + tus DGs marcadas' : ''} sumas <strong>+${fmtNum(opt.plannedWorldXP + opt.pinnedDungeonXP)} XP</strong> (${opt.coveragePct}% de lo que falta para <strong>Nivel ${opt.lv + 1}</strong>).
+        ${opt.shortfallXP > 0 && opt.bridgeZone ? ` Al terminar, salta a <strong>${escapeHtml(opt.bridgeZone.zoneName)}</strong> por los últimos +${fmtNum(opt.shortfallXP)} XP.` : ''}
+      </div>
+    </section>
   `;
 }
 
+// =========================================================================
+// VISTA 2: MAZMORRAS (FOREVER DUNGEON JOURNAL)
+// =========================================================================
 function renderDungeonsTab(opt) {
   const list = showAllDungeons ? opt.dungeonsEvaluated : opt.recommendedDungeons;
-
   return `
-    <div class="section-head">
-      <h2>Módulo Especial Mazmorras (ForeverDungeonJournal)</h2>
-      <button type="button" class="btn btn-sm" id="btn-toggle-all-dg">
-        ${showAllDungeons ? `Ver solo mi rango (${opt.recommendedDungeons.length})` : `Ver todas (${opt.dungeonsEvaluated.length})`}
+    <div class="section-head" style="margin-block-start:16px;">
+      <h2>Mazmorras para Nivel ${opt.lv}</h2>
+      <button type="button" class="btn-ghost" id="btn-toggle-all-dg">
+        ${showAllDungeons ? `Ver solo mi nivel (${opt.recommendedDungeons.length})` : `Ver todas (${opt.dungeonsEvaluated.length})`}
       </button>
-    </div>
-
-    <div class="tip-box">
-      Toca <strong>"Incluir en mi nivel"</strong> en cualquier mazmorra que planees hacer: su XP exacta de misiones se descontará al instante de tu barra de nivel y omitirá misiones de mundo abierto que ya no necesites.
     </div>
 
     <div class="cards-grid">
@@ -307,56 +315,58 @@ function renderDungeonsTab(opt) {
         .map(
           (d, dIdx) => `
         <article class="dg-card ${d.pinned ? 'pinned' : ''}">
-          <div class="dg-header">
+          <div class="dg-head">
             <img class="wow-icon q-3" src="/icons/${escapeHtml(d.icon)}.jpg" alt="" />
-            <div class="dg-meta">
+            <div style="flex:1;min-inline-size:0;">
               <h3>${escapeHtml(d.name)}</h3>
               <p>Nv ${d.minLevel}–${d.maxLevel} · ${escapeHtml(d.location)}</p>
             </div>
             ${d.isCustom ? '<span class="badge badge-sky">Forever</span>' : ''}
           </div>
 
-          <div class="char-badges">
-            <span class="badge ${d.verdictTone === 'high' ? 'badge-gold' : d.verdictTone === 'ok' ? 'badge-ok' : d.verdictTone === 'low' ? 'badge-warn' : 'badge-sky'}">
-              ${escapeHtml(d.verdict)}
-            </span>
-            <span class="badge">Entregas pendientes: +${fmtNum(d.totalPendingXP)} XP</span>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <span class="badge badge-gold">+${fmtNum(d.totalPendingXP)} XP en misiones (${d.levelPct}% nivel)</span>
+            <span class="badge">${d.pendingCount} misiones pendientes</span>
           </div>
 
-          <button type="button" class="btn btn-sm ${d.pinned ? 'btn-gold' : 'btn-primary'}" data-pin-dg="${escapeHtml(d.id)}">
-            ${d.pinned ? '★ Incluida en mi nivel (quitar)' : `+ Incluir en mi nivel (+${fmtNum(d.totalPendingXP)} XP)`}
+          <button type="button" class="btn ${d.pinned ? 'btn-gold' : 'btn-primary'}" data-pin-dg="${escapeHtml(d.id)}">
+            ${d.pinned ? '★ Incluida en mi Nivel (toca para quitar)' : 'Planeo hacer esta mazmorra (restar XP)'}
           </button>
 
-          <div class="quest-list" style="gap:6px;">
-            ${d.quests
-              .map(
-                (q) => `
-              <div class="quest-card ${q.active ? 'in-log' : ''}" style="padding:8px 10px;gap:4px;">
-                <div class="quest-top">
-                  <span style="font-size:0.83rem;font-weight:600;${q.done ? 'text-decoration:line-through;color:var(--text-muted);' : ''}">
-                    ${q.done ? '✅' : q.active ? '🟡' : '⬜'} [${q.lv}] ${escapeHtml(q.name)}
-                  </span>
-                  <span style="font-size:0.78rem;color:var(--sky-bright);font-weight:700;">+${fmtNum(q.effXp)} XP</span>
+          <details class="clean-fold">
+            <summary>Ver ${d.quests.length} misiones y dónde cogerlas</summary>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-block-start:10px;">
+              ${d.quests
+                .map(
+                  (q) => `
+                <div style="font-size:0.82rem;padding-block-end:6px;border-block-end:1px solid rgba(255,255,255,0.06);">
+                  <div style="display:flex;justify-content:space-between;gap:8px;">
+                    <strong style="${q.done ? 'text-decoration:line-through;color:var(--text-muted);' : ''}">
+                      ${q.done ? '✅' : q.active ? '🟡' : '⬜'} [${q.lv}] ${escapeHtml(q.name)}
+                    </strong>
+                    <span style="color:var(--sky-bright);white-space:nowrap;">+${fmtNum(q.effXp)}</span>
+                  </div>
+                  <div style="color:var(--text-muted);font-size:0.75rem;">${escapeHtml(q.pickup || 'Dentro de la mazmorra')}</div>
+                  ${
+                    !q.done && q.missingPrereqs.length
+                      ? `<div style="color:var(--text-gold);font-size:0.74rem;margin-block-start:2px;">Antes haz: ${q.missingPrereqs.map((p) => escapeHtml(p.name)).join(' → ')}</div>`
+                      : ''
+                  }
                 </div>
-                <small style="color:var(--text-muted);font-size:0.74rem;">Coger: ${escapeHtml(q.pickup || 'Dentro de la DG')}</small>
-                ${
-                  !q.done && q.missingPrereqs.length
-                    ? `
-                  <ul class="prereq-list">
-                    ${q.missingPrereqs.map((p) => `<li>Prereq faltante: <strong>${escapeHtml(p.name)}</strong> (#${p.id})</li>`).join('')}
-                  </ul>
-                `
-                    : ''
-                }
-              </div>
-            `
-              )
-              .join('')}
-          </div>
+              `
+                )
+                .join('')}
+            </div>
+          </details>
 
           ${
             d.loot?.length
-              ? `<div><small style="color:var(--text-gold);font-weight:600;">Loot destacado de Mago (iconos exactos Forever):</small><div class="gear-row">${d.loot.map((l, lIdx) => renderLootButton(l, `dg-${dIdx}-${lIdx}`)).join('')}</div></div>`
+              ? `
+            <details class="clean-fold">
+              <summary>Ver loot azul de Mago (${d.loot.length})</summary>
+              <div class="gear-row">${d.loot.map((l, lIdx) => renderLootButton(l, `dg-${dIdx}-${lIdx}`)).join('')}</div>
+            </details>
+          `
               : ''
           }
         </article>
@@ -367,28 +377,28 @@ function renderDungeonsTab(opt) {
   `;
 }
 
+// =========================================================================
+// VISTA 3: IMPRESCINDIBLES (COZY BAG, CAMPING, HECHIZOS)
+// =========================================================================
 function renderSpecialTab(opt) {
   const spellSet = new Set(snapshot?.s || []);
   return `
-    <div class="section-head">
-      <h2>Cadenas Especiales Obligatorias (Iconos Exactos)</h2>
+    <div class="section-head" style="margin-block-start:16px;">
+      <h2>Cadenas obligatorias que no debes olvidar</h2>
     </div>
     <div class="cards-grid">
       ${opt.specialStatus
         .map(
           (c) => `
-        <article class="panel" style="${!c.allDone && c.availableNow ? 'border-color:var(--gold);' : ''}">
-          <div class="dg-header" style="margin-block-end:10px;">
+        <article class="panel" style="${!c.allDone && c.availableNow ? 'border-color:var(--border-gold);' : ''}">
+          <div class="dg-head" style="margin-block-end:10px;">
             <img class="wow-icon ${qualityClass(c.quality || 3)}" src="/icons/${escapeHtml(c.icon)}.jpg" alt="" />
-            <div class="dg-meta">
+            <div>
               <h3>${escapeHtml(c.name)}</h3>
               <p>Desde Nv ${c.minLevel} · ${escapeHtml(c.reward)}</p>
             </div>
-            <span class="badge ${c.allDone ? 'badge-ok' : c.availableNow ? 'badge-gold' : ''}">
-              ${c.allDone ? 'Hecha' : c.availableNow ? 'Activa' : `Nv ${c.minLevel}+`}
-            </span>
           </div>
-          <div class="quest-list" style="gap:6px;">
+          <div style="display:flex;flex-direction:column;gap:6px;">
             ${c.steps
               .map(
                 (st) => `
@@ -405,23 +415,23 @@ function renderSpecialTab(opt) {
         .join('')}
     </div>
 
-    <div class="section-head">
-      <h2>Hechizos Clave de Mago (Iconos Verificados por SpellID)</h2>
+    <div class="section-head" style="margin-block-start:20px;">
+      <h2>Hechizos clave de Mago por nivel</h2>
     </div>
     <div class="cards-grid">
       ${KEY_SPELLS.map((sp) => {
         const learned = spellSet.has(sp.key);
         const unlocked = opt.lv >= sp.level;
         return `
-          <article class="panel" style="${unlocked && !learned && snapshot?.source !== 'snapshot-local' ? 'border-color:var(--danger);' : ''}">
-            <div class="dg-header" style="margin-block-end:6px;">
+          <article class="panel">
+            <div class="dg-head" style="margin-block-end:6px;">
               <img class="wow-icon ${learned ? 'q-2' : 'q-3'}" src="/icons/${escapeHtml(sp.icon)}.jpg" alt="" />
-              <div class="dg-meta">
+              <div style="flex:1;">
                 <h3>${escapeHtml(sp.name)}</h3>
                 <p>Nivel ${sp.level} · ${escapeHtml(sp.type)}</p>
               </div>
               <span class="badge ${learned ? 'badge-ok' : unlocked ? 'badge-gold' : ''}">
-                ${learned ? 'Aprendido' : unlocked ? 'Entrenar' : `Nv ${sp.level}`}
+                ${learned ? 'Listo' : unlocked ? 'Entrenar' : `Nv ${sp.level}`}
               </span>
             </div>
             <p style="margin:0;font-size:0.82rem;color:var(--text-muted);">${escapeHtml(sp.note)}</p>
@@ -432,94 +442,86 @@ function renderSpecialTab(opt) {
   `;
 }
 
+// =========================================================================
+// VISTA 4: MI PERSONAJE (REGISTRO + OMITIDAS)
+// =========================================================================
 function renderLogTab(opt) {
   const skippedList = (prefs.skipped || []).map((id) => QUEST_BY_ID.get(Number(id)) || { id, n: `Misión #${id}`, lv: '?' });
-  const manualDoneList = (prefs.manualDone || []).map((id) => QUEST_BY_ID.get(Number(id)) || { id, n: `Misión #${id}`, lv: '?' });
+  const manualList = (prefs.manualDone || []).map((id) => QUEST_BY_ID.get(Number(id)) || { id, n: `Misión #${id}`, lv: '?' });
 
   return `
-    <div class="grid-two">
+    <div class="section-head" style="margin-block-start:16px;">
+      <h2>Misiones en tu Registro de WoW (${opt.activeWorldQuests.length + opt.activeDungeonQuests.length})</h2>
+    </div>
+    <div class="cards-grid">
       <section class="panel">
-        <h2 class="panel-title">
-          <img class="wow-icon q-3" src="/icons/inv_misc_map_01.jpg" alt="" />
-          En tu Registro: Mundo (${opt.activeWorldQuests.length})
-        </h2>
-        <div class="quest-list">
+        <h3 style="margin:0 0 10px;color:var(--text-gold);font-size:0.95rem;">Mundo abierto (${opt.activeWorldQuests.length})</h3>
+        <div class="queue-list">
           ${
             opt.activeWorldQuests.length
               ? opt.activeWorldQuests
                   .map(
                     (q) => `
-                <div class="quest-card in-log">
-                  <div class="quest-top">
-                    <span class="quest-name"><span class="diff-${q.diff}">[${q.lv}]</span> ${escapeHtml(q.n)}</span>
-                    <span class="quest-xp">+${fmtNum(q.effXp)} XP</span>
+                <div class="gps-step-line" style="padding:10px 12px;">
+                  <div style="flex:1;">
+                    <strong><span class="diff-${q.diff}">[${q.lv}]</span> ${escapeHtml(q.n)}</strong>
+                    <small>${escapeHtml(q.zoneName)}</small>
                   </div>
-                  <small style="color:var(--text-muted);">${escapeHtml(q.zoneName)} ${q.t ? `· Entregar a ${escapeHtml(q.t)} (${q.tx}, ${q.ty})` : ''}</small>
+                  <span class="queue-xp">+${fmtNum(q.effXp)}</span>
                 </div>
               `
                   )
                   .join('')
-              : '<p style="color:var(--text-muted);margin:0;">No hay misiones de mundo abiertas.</p>'
+              : '<small style="color:var(--text-muted);">Sin misiones de mundo abiertas.</small>'
           }
         </div>
       </section>
 
       <section class="panel">
-        <h2 class="panel-title">
-          <img class="wow-icon q-3" src="/icons/inv_misc_key_03.jpg" alt="" />
-          En tu Registro: Mazmorra (${opt.activeDungeonQuests.length})
-        </h2>
-        <div class="quest-list">
+        <h3 style="margin:0 0 10px;color:var(--sky-bright);font-size:0.95rem;">De Mazmorra (guardar para grupo · ${opt.activeDungeonQuests.length})</h3>
+        <div class="queue-list">
           ${
             opt.activeDungeonQuests.length
               ? opt.activeDungeonQuests
                   .map(
                     (q) => `
-                <div class="quest-card in-log">
-                  <div class="quest-top">
-                    <span class="quest-name"><span class="diff-${q.diff}">[${q.lv}]</span> ${escapeHtml(q.n)}</span>
-                    <span class="quest-xp">+${fmtNum(q.effXp)} XP</span>
+                <div class="gps-step-line" style="padding:10px 12px;">
+                  <div style="flex:1;">
+                    <strong><span class="diff-${q.diff}">[${q.lv}]</span> ${escapeHtml(q.n)}</strong>
+                    <small>${escapeHtml(q.dg)}</small>
                   </div>
-                  <small style="color:var(--sky-bright);">Mazmorra: ${escapeHtml(q.dg)}</small>
+                  <span class="queue-xp">+${fmtNum(q.effXp)}</span>
                 </div>
               `
                   )
                   .join('')
-              : '<p style="color:var(--text-muted);margin:0;">No tienes misiones de mazmorra en el registro.</p>'
+              : '<small style="color:var(--text-muted);">Sin misiones de mazmorra en el registro.</small>'
           }
         </div>
       </section>
     </div>
 
-    <div class="section-head">
-      <h2>Tus Ajustes en Tiempo Real (Cloudflare KV)</h2>
+    <div class="section-head" style="margin-block-start:20px;">
+      <h2>Tus cambios manuales (guardados en Cloudflare)</h2>
     </div>
-    <div class="grid-two">
+    <div class="cards-grid">
       <section class="panel">
-        <div class="section-head" style="margin-block-start:0;">
-          <h3 style="margin:0;color:var(--danger);font-size:0.95rem;">Omitidas (${skippedList.length})</h3>
-          ${skippedList.length ? '<button type="button" class="btn btn-sm" id="btn-clear-skipped">Restaurar todas</button>' : ''}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:8px;">
+          <strong style="color:var(--danger);font-size:0.9rem;">Saltadas (${skippedList.length})</strong>
+          ${skippedList.length ? '<button type="button" class="btn-ghost" id="btn-clear-skipped">Restaurar todas</button>' : ''}
         </div>
-        <div class="char-badges">
-          ${
-            skippedList.length
-              ? skippedList.map((q) => `<button type="button" class="btn btn-sm" data-unskip-qid="${q.id}">↩ [${q.lv}] ${escapeHtml(q.n)}</button>`).join('')
-              : '<small style="color:var(--text-muted);">Ninguna misión omitida manualmente.</small>'
-          }
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          ${skippedList.length ? skippedList.map((q) => `<button type="button" class="btn" style="min-block-size:32px;font-size:0.78rem;" data-unskip-qid="${q.id}">↩ ${escapeHtml(q.n)}</button>`).join('') : '<small style="color:var(--text-muted);">Ninguna.</small>'}
         </div>
       </section>
 
       <section class="panel">
-        <div class="section-head" style="margin-block-start:0;">
-          <h3 style="margin:0;color:var(--ok);font-size:0.95rem;">Marcadas hechas en iPad (${manualDoneList.length})</h3>
-          ${manualDoneList.length ? '<button type="button" class="btn btn-sm" id="btn-clear-manual">Limpiar</button>' : ''}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:8px;">
+          <strong style="color:var(--ok-soft);font-size:0.9rem;">Marcadas hechas en iPad (${manualList.length})</strong>
+          ${manualList.length ? '<button type="button" class="btn-ghost" id="btn-clear-manual">Limpiar</button>' : ''}
         </div>
-        <div class="char-badges">
-          ${
-            manualDoneList.length
-              ? manualDoneList.map((q) => `<button type="button" class="btn btn-sm" data-unmanual-qid="${q.id}">↩ [${q.lv}] ${escapeHtml(q.n)}</button>`).join('')
-              : '<small style="color:var(--text-muted);">Usa ✅ Hecha en cualquier quest si quieres tacharla antes de hacer /reload.</small>'
-          }
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          ${manualList.length ? manualList.map((q) => `<button type="button" class="btn" style="min-block-size:32px;font-size:0.78rem;" data-unmanual-qid="${q.id}">↩ ${escapeHtml(q.n)}</button>`).join('') : '<small style="color:var(--text-muted);">Ninguna.</small>'}
         </div>
       </section>
     </div>
@@ -528,69 +530,51 @@ function renderLogTab(opt) {
 
 function render() {
   const opt = runMathOptimizer(snapshot, prefs);
-  const app = document.getElementById('app');
+  const currPct = opt.maxXP > 0 ? (opt.currXP / opt.maxXP) * 100 : 0;
+  const dgPct = opt.maxXP > 0 ? Math.min(100 - currPct, (opt.pinnedDungeonXP / opt.maxXP) * 100) : 0;
+  const worldPct = opt.maxXP > 0 ? Math.min(100 - currPct - dgPct, (opt.plannedWorldXP / opt.maxXP) * 100) : 0;
 
-  app.innerHTML = `
+  document.getElementById('app').innerHTML = `
     <header class="topbar">
       <div class="topbar-inner">
-        <div class="brand">
-          <img class="brand-crest" src="/skyborne-crest.svg" alt="Skyborne" />
-          <div>
-            <h1 class="brand-title">Clow · Optimizador XP 1–60</h1>
-            <p class="brand-sub">Mago Skyborne Alianza · ${QUEST_INDEX.length} quests indexadas</p>
+        <div class="char-strip">
+          <img class="wow-icon q-3" src="/icons/classicon_mage.jpg" alt="Mago" />
+          <div class="char-strip-info">
+            <div class="char-strip-row">
+              <h1 class="char-name">${escapeHtml(snapshot?.n || 'Albureos')} · Nv ${opt.lv}</h1>
+              <span class="char-xp-text">Faltan ${fmtNum(opt.remainingXP)} XP</span>
+            </div>
+            <div class="mini-xp-track" aria-label="Barra de XP al siguiente nivel">
+              <div class="xp-seg-curr" style="inline-size:${currPct.toFixed(1)}%;"></div>
+              <div class="xp-seg-dg" style="inline-size:${dgPct.toFixed(1)}%;"></div>
+              <div class="xp-seg-world" style="inline-size:${worldPct.toFixed(1)}%;"></div>
+            </div>
           </div>
         </div>
-        <div class="topbar-actions">
-          <button type="button" class="btn" id="btn-refresh-kv">Recargar KV</button>
-          <button type="button" class="btn btn-primary" command="show-modal" commandfor="sync-dialog" id="btn-open-sync">Código /clow</button>
-        </div>
+        <button type="button" class="btn btn-primary" command="show-modal" commandfor="sync-dialog" id="btn-open-sync">
+          ↻ Sincronizar
+        </button>
       </div>
     </header>
 
     <main class="app-shell">
-      ${statusToast ? `<div class="tip-box" style="margin-block-start:12px;">${escapeHtml(statusToast)}</div>` : ''}
-
-      <section class="hero-card">
-        <div class="hero-top">
-          <div style="display:flex;align-items:center;gap:14px;">
-            <img class="wow-icon q-3" style="inline-size:52px;block-size:52px;" src="/icons/classicon_mage.jpg" alt="Mago" />
-            <div>
-              <h2 style="margin:0;font-size:1.25rem;color:var(--text-gold);">
-                ${escapeHtml(snapshot?.n || 'Albureos Ironwill')} · Nivel ${opt.lv}
-              </h2>
-              <div class="char-badges">
-                <span class="badge badge-sky">${escapeHtml(snapshot?.z || 'Azeroth')}</span>
-                <span class="badge badge-gold">${fmtNum(opt.currXP)} / ${fmtNum(opt.maxXP)} XP (${opt.levelBarPct}%)</span>
-                <span class="badge">Hechas: ${opt.doneTotal}</span>
-                <span class="badge">Foto: ${escapeHtml(formatDate(snapshot?.t))}</span>
-              </div>
-            </div>
-          </div>
-          <div style="text-align:right;">
-            <strong style="font-size:1.15rem;color:var(--sky-bright);">-${fmtNum(opt.remainingXP)} XP</strong>
-            <div style="font-size:0.75rem;color:var(--text-muted);">para Nivel ${opt.lv + 1}</div>
-          </div>
-        </div>
-      </section>
-
-      <div id="tab-content">
-        ${
-          currentTab === 'plan'
-            ? renderPlanTab(opt)
-            : currentTab === 'dungeons'
-              ? renderDungeonsTab(opt)
-              : currentTab === 'special'
-                ? renderSpecialTab(opt)
-                : renderLogTab(opt)
-        }
-      </div>
+      ${toastMsg ? `<div class="toast-bar">${escapeHtml(toastMsg)}</div>` : ''}
+      ${
+        currentTab === 'gps'
+          ? renderGpsTab(opt)
+          : currentTab === 'dungeons'
+            ? renderDungeonsTab(opt)
+            : currentTab === 'special'
+              ? renderSpecialTab(opt)
+              : renderLogTab(opt)
+      }
     </main>
 
     <nav class="bottom-nav" aria-label="Navegación principal">
       <div class="bottom-nav-inner" role="tablist">
-        <button type="button" class="nav-tab" role="tab" data-tab="plan" aria-selected="${currentTab === 'plan'}">
+        <button type="button" class="nav-tab" role="tab" data-tab="gps" aria-selected="${currentTab === 'gps'}">
           <img src="/icons/spell_arcane_arcane04.jpg" alt="" />
-          <span>Plan Nv ${opt.lv}</span>
+          <span>Guía</span>
         </button>
         <button type="button" class="nav-tab" role="tab" data-tab="dungeons" aria-selected="${currentTab === 'dungeons'}">
           <img src="/icons/inv_misc_key_03.jpg" alt="" />
@@ -602,53 +586,119 @@ function render() {
         </button>
         <button type="button" class="nav-tab" role="tab" data-tab="log" aria-selected="${currentTab === 'log'}">
           <img src="/icons/inv_misc_map_01.jpg" alt="" />
-          <span>Registro</span>
+          <span>Personaje</span>
         </button>
       </div>
     </nav>
 
+    <dialog id="zone-dialog" class="wow-modal" closedby="any" aria-labelledby="zone-dialog-title">
+      <div class="modal-header">
+        <h1 id="zone-dialog-title">Elegir zona para Nivel ${opt.lv}</h1>
+        <form method="dialog"><button type="submit" class="btn-ghost" value="close">Cerrar</button></form>
+      </div>
+      <p style="margin:0 0 12px;font-size:0.84rem;color:var(--text-muted);">
+        Ordenadas de mayor a menor rentabilidad matemática (descartando las ${opt.discardedLowXpCount} misiones grises/bajas):
+      </p>
+      ${opt.zoneRankings
+        .map(
+          (z, idx) => `
+        <button type="button" class="zone-option" data-select-zone="${z.mapId}" aria-current="${opt.chosenZone?.mapId === z.mapId}">
+          <span>
+            <strong style="display:block;color:var(--text-gold);">#${idx + 1} ${escapeHtml(z.zoneName)}</strong>
+            <small style="color:var(--text-muted);">${z.questCount} misiones válidas · nivel promedio ${z.avgLv}</small>
+          </span>
+          <span class="badge badge-sky">+${fmtNum(z.totalXp)} XP</span>
+        </button>
+      `
+        )
+        .join('')}
+    </dialog>
+
     <dialog id="sync-dialog" class="wow-modal" closedby="any" aria-labelledby="sync-dialog-title">
       <div class="modal-header">
-        <h1 id="sync-dialog-title">Actualizar Personaje desde WoW</h1>
-        <form method="dialog">
-          <button type="submit" class="btn" value="close">Cerrar</button>
-        </form>
+        <h1 id="sync-dialog-title">Sincronizar personaje</h1>
+        <form method="dialog"><button type="submit" class="btn-ghost" value="close">Cerrar</button></form>
       </div>
-      <p style="margin:0 0 8px;font-size:0.85rem;color:var(--text-muted);">
-        En WoW escribe <code style="color:var(--text-gold)">/clow guia</code> (genera <code>CLW2:...</code> con tu XP exacta y bitset de 2,266 misiones) o tira <code style="color:var(--text-gold)">/reload</code> para subirlo automático por Cloudflare KV.
-      </p>
-      <label class="field-label" for="code-input">Código portátil CLW2:... o enlace completo</label>
-      <textarea id="code-input" class="input-box" rows="4" placeholder="CLW2:..." autofocus></textarea>
-      <div style="display:flex;gap:8px;margin-block-start:10px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-primary" id="btn-apply-code">Recalcular con Código</button>
+      <button type="button" class="btn btn-gold" style="inline-size:100%;min-block-size:46px;" id="btn-load-kv">
+        ↻ Traer última foto de Cloudflare (tras /reload)
+      </button>
+
+      <label class="field-label" for="sync-id-input">ID del personaje</label>
+      <input id="sync-id-input" class="input-box" type="text" value="${escapeHtml(getSavedSyncId())}" placeholder="albureos" />
+
+      <hr style="border:0;border-block-start:1px solid var(--border-subtle);margin-block:16px;" />
+
+      <label class="field-label" for="code-input">O pega el código de /clow guia (CLW2:...)</label>
+      <textarea id="code-input" class="input-box" rows="3" placeholder="CLW2:..."></textarea>
+      <div style="display:flex;gap:8px;margin-block-start:10px;">
+        <button type="button" class="btn btn-primary" style="flex:1;" id="btn-apply-code">Cargar Código</button>
         <button type="button" class="btn" id="btn-paste-clipboard">Pegar</button>
       </div>
-      <hr style="border:0;border-block-start:1px solid var(--border-subtle);margin-block:14px;" />
-      <label class="field-label" for="sync-id-input">Sincronización directa desde Cloudflare KV</label>
-      <div style="display:flex;gap:8px;">
-        <input id="sync-id-input" class="input-box" type="text" value="${escapeHtml(getSavedSyncId())}" placeholder="albureos" />
-        <button type="button" class="btn btn-gold" id="btn-load-kv">Traer</button>
-      </div>
-      <p id="sync-modal-status" class="status-msg"></p>
+      <p id="sync-modal-status" style="color:var(--sky-bright);font-size:0.82rem;margin:8px 0 0;"></p>
     </dialog>
   `;
 
   wireEvents();
 }
 
+function wireDialogFallback(dialog, triggerBtn) {
+  if (!dialog) return;
+  if (triggerBtn && !('commandForElement' in HTMLButtonElement.prototype)) {
+    triggerBtn.addEventListener('click', () => dialog.showModal());
+  }
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    let pressedOutside = false;
+    const isOutside = (e) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    dialog.addEventListener('pointerdown', (e) => { pressedOutside = isOutside(e); });
+    dialog.addEventListener('pointerup', (e) => { if (pressedOutside && isOutside(e)) dialog.close(); });
+  }
+}
+
 function wireEvents() {
   document.querySelectorAll('.nav-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
       currentTab = btn.dataset.tab;
+      toastMsg = '';
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   });
 
+  const syncDialog = document.getElementById('sync-dialog');
+  const zoneDialog = document.getElementById('zone-dialog');
+  wireDialogFallback(syncDialog, document.getElementById('btn-open-sync'));
+  wireDialogFallback(zoneDialog, document.getElementById('btn-open-zones'));
+
   document.querySelectorAll('[data-select-zone]').forEach((btn) => {
     btn.addEventListener('click', () => {
       prefs.selectedZone = Number(btn.dataset.selectZone);
-      persistPrefsToCloud();
+      focusedQuestId = null;
+      toastMsg = 'Zona cambiada y pasos recalculados.';
+      zoneDialog?.close();
+      persistPrefs();
+      render();
+    });
+  });
+
+  document.querySelectorAll('[data-focus-qid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      focusedQuestId = Number(btn.dataset.focusQid);
+      toastMsg = '';
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  document.querySelectorAll('[data-done-qid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const qid = Number(btn.dataset.doneQid);
+      if (!prefs.manualDone.includes(qid)) prefs.manualDone.push(qid);
+      focusedQuestId = null;
+      toastMsg = '✓ Paso completado. Pasando al siguiente...';
+      persistPrefs();
       render();
     });
   });
@@ -657,8 +707,9 @@ function wireEvents() {
     btn.addEventListener('click', () => {
       const qid = Number(btn.dataset.skipQid);
       if (!prefs.skipped.includes(qid)) prefs.skipped.push(qid);
-      statusToast = 'Misión omitida y presupuesto recalculado.';
-      persistPrefsToCloud();
+      focusedQuestId = null;
+      toastMsg = 'Misión saltada. Siguiente mejor misión lista.';
+      persistPrefs();
       render();
     });
   });
@@ -667,17 +718,7 @@ function wireEvents() {
     btn.addEventListener('click', () => {
       const qid = Number(btn.dataset.unskipQid);
       prefs.skipped = prefs.skipped.filter((x) => Number(x) !== qid);
-      persistPrefsToCloud();
-      render();
-    });
-  });
-
-  document.querySelectorAll('[data-done-qid]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const qid = Number(btn.dataset.doneQid);
-      if (!prefs.manualDone.includes(qid)) prefs.manualDone.push(qid);
-      statusToast = 'Marcada como hecha (se recalcula el presupuesto).';
-      persistPrefsToCloud();
+      persistPrefs();
       render();
     });
   });
@@ -686,7 +727,7 @@ function wireEvents() {
     btn.addEventListener('click', () => {
       const qid = Number(btn.dataset.unmanualQid);
       prefs.manualDone = prefs.manualDone.filter((x) => Number(x) !== qid);
-      persistPrefsToCloud();
+      persistPrefs();
       render();
     });
   });
@@ -695,12 +736,12 @@ function wireEvents() {
     btn.addEventListener('click', () => {
       const qid = String(btn.dataset.noteQid);
       const prev = prefs.notes?.[qid] || '';
-      const next = prompt('Nota rápida para esta misión (deja vacío para borrar):', prev);
+      const next = prompt('Nota para esta misión (vacío para borrar):', prev);
       if (next === null) return;
       prefs.notes = prefs.notes || {};
       if (next.trim()) prefs.notes[qid] = next.trim();
       else delete prefs.notes[qid];
-      persistPrefsToCloud();
+      persistPrefs();
       render();
     });
   });
@@ -710,12 +751,12 @@ function wireEvents() {
       const id = btn.dataset.pinDg;
       if (prefs.pinnedDungeons.includes(id)) {
         prefs.pinnedDungeons = prefs.pinnedDungeons.filter((x) => x !== id);
-        statusToast = 'Mazmorra quitada del presupuesto de nivel.';
+        toastMsg = 'Mazmorra quitada de tu plan de nivel.';
       } else {
         prefs.pinnedDungeons.push(id);
-        statusToast = 'Mazmorra incluida: su XP se restó del plan de mundo abierto.';
+        toastMsg = 'Mazmorra incluida: su XP se descontó de tu guía.';
       }
-      persistPrefsToCloud();
+      persistPrefs();
       render();
     });
   });
@@ -727,31 +768,21 @@ function wireEvents() {
 
   document.getElementById('btn-clear-skipped')?.addEventListener('click', () => {
     prefs.skipped = [];
-    persistPrefsToCloud();
+    persistPrefs();
     render();
   });
 
   document.getElementById('btn-clear-manual')?.addEventListener('click', () => {
     prefs.manualDone = [];
-    persistPrefsToCloud();
+    persistPrefs();
     render();
   });
 
-  const dialog = document.getElementById('sync-dialog');
-  const openBtn = document.getElementById('btn-open-sync');
-  if (openBtn && dialog && !('commandForElement' in HTMLButtonElement.prototype)) {
-    openBtn.addEventListener('click', () => dialog.showModal());
-  }
-
-  if (dialog && !('closedBy' in HTMLDialogElement.prototype)) {
-    let pressedOutside = false;
-    const isOutside = (e) => {
-      const r = dialog.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    };
-    dialog.addEventListener('pointerdown', (e) => { pressedOutside = isOutside(e); });
-    dialog.addEventListener('pointerup', (e) => { if (pressedOutside && isOutside(e)) dialog.close(); });
-  }
+  document.getElementById('btn-load-kv')?.addEventListener('click', () => {
+    const val = document.getElementById('sync-id-input')?.value || 'albureos';
+    syncDialog?.close();
+    loadCloudData(val, false);
+  });
 
   document.getElementById('btn-apply-code')?.addEventListener('click', () => {
     const raw = document.getElementById('code-input')?.value || '';
@@ -760,8 +791,9 @@ function wireEvents() {
       const parsed = decodeCodeString(raw);
       snapshot = parsed;
       saveSnapshot(parsed);
-      statusToast = `Recalculado para ${parsed.n} (Nv ${parsed.lv}).`;
-      dialog.close();
+      focusedQuestId = null;
+      toastMsg = `Actualizado ${parsed.n} (Nivel ${parsed.lv}).`;
+      syncDialog?.close();
       render();
     } catch (err) {
       if (msg) msg.textContent = err.message;
@@ -777,16 +809,6 @@ function wireEvents() {
     } catch {
       if (msg) msg.textContent = 'Toca dentro del recuadro y pulsa Pegar.';
     }
-  });
-
-  document.getElementById('btn-load-kv')?.addEventListener('click', () => {
-    const val = document.getElementById('sync-id-input')?.value || 'albureos';
-    dialog.close();
-    loadCloudData(val, false);
-  });
-
-  document.getElementById('btn-refresh-kv')?.addEventListener('click', () => {
-    loadCloudData(snapshot?.k || getSavedSyncId(), false);
   });
 }
 

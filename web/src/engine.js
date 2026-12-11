@@ -340,7 +340,7 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
     if (q.dg) continue; // las de mazmorra viven en el módulo especial FDJ
     if (doneSet.has(q.id) || skippedSet.has(q.id)) continue;
     if (q.rl > lv) continue; // aún no cumple nivel mínimo
-    if (q.lv > lv + 3 && !activeSet.has(q.id)) continue; // roja / demasiado alta
+    if (q.lv > lv + 3) continue; // nunca sugerir misiones rojas como paso actual de solo-play
 
     const factor = xpPenaltyFactor(lv, q.lv);
     const effXp = effectiveXP(lv, q.lv, q.xp);
