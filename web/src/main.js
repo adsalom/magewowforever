@@ -48,27 +48,22 @@ let ackSteps = new Set(); // pasos de viaje/recogida/entrega marcados como listo
 let showAllDungeons = false;
 
 // =========================================================================
-// ICONOS VECTORIALES ESTILO WOW (! DORADO, ? DORADO, ! AZUL, ⚔ OBJETIVO, VIAJE)
+// ICONOS OFICIALES DE WOW FOREVER (PNG EXTRAÍDOS DEL CLIENTE, CERO SVG ROTOS)
 // =========================================================================
+const MARKER_FILES = {
+  'bang-gold': '/markers/bang-gold.png',
+  'bang-blue': '/markers/bang-blue.png',
+  'turnin-gold': '/markers/turnin-gold.png',
+  'turnin-silver': '/markers/turnin-silver.png',
+  'turnin-blue': '/markers/turnin-blue.png',
+  travel: '/markers/travel.png',
+  combat: '/markers/in-progress.png'
+};
+
 function wowMarker(type, sizeClass = '') {
   const cls = `wow-marker ${sizeClass}`.trim();
-  if (type === 'bang-gold') {
-    return `<svg class="${cls}" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gY" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fff07a"/><stop offset="55%" stop-color="#facc15"/><stop offset="100%" stop-color="#ca8a04"/></linearGradient></defs><path d="M12.2 3.5h7.6l-1.5 16.2h-4.6L12.2 3.5z" fill="url(#gY)" stroke="#111827" stroke-width="2.4" stroke-linejoin="round"/><circle cx="16" cy="25.8" r="3.4" fill="url(#gY)" stroke="#111827" stroke-width="2.4"/></svg>`;
-  }
-  if (type === 'bang-blue') {
-    return `<svg class="${cls}" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#bae6fd"/><stop offset="50%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M12.2 3.5h7.6l-1.5 16.2h-4.6L12.2 3.5z" fill="url(#gB)" stroke="#082f49" stroke-width="2.4" stroke-linejoin="round"/><circle cx="16" cy="25.8" r="3.4" fill="url(#gB)" stroke="#082f49" stroke-width="2.4"/></svg>`;
-  }
-  if (type === 'turnin-gold') {
-    return `<svg class="${cls}" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gQ" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fff07a"/><stop offset="55%" stop-color="#facc15"/><stop offset="100%" stop-color="#ca8a04"/></linearGradient></defs><path d="M9.2 10.5C9.2 6.2 12.1 3.5 16.3 3.5c4.3 0 7 2.4 7 6.1 0 3-1.6 4.7-3.8 6.1-1.4.9-1.8 1.6-1.8 3.2v.8h-4.4v-1.2c0-2.6 1-4.1 2.9-5.3 1.4-.9 2.2-1.7 2.2-3.2 0-1.5-1-2.4-2.4-2.4-1.6 0-2.5 1-2.6 2.9H9.2z" fill="url(#gQ)" stroke="#111827" stroke-width="2.2" stroke-linejoin="round"/><circle cx="15.6" cy="25.8" r="3.2" fill="url(#gQ)" stroke="#111827" stroke-width="2.2"/></svg>`;
-  }
-  if (type === 'turnin-silver') {
-    return `<svg class="${cls}" viewBox="0 0 32 32" aria-hidden="true"><path d="M9.2 10.5C9.2 6.2 12.1 3.5 16.3 3.5c4.3 0 7 2.4 7 6.1 0 3-1.6 4.7-3.8 6.1-1.4.9-1.8 1.6-1.8 3.2v.8h-4.4v-1.2c0-2.6 1-4.1 2.9-5.3 1.4-.9 2.2-1.7 2.2-3.2 0-1.5-1-2.4-2.4-2.4-1.6 0-2.5 1-2.6 2.9H9.2z" fill="#cbd5e1" stroke="#0f172a" stroke-width="2.2" stroke-linejoin="round"/><circle cx="15.6" cy="25.8" r="3.2" fill="#cbd5e1" stroke="#0f172a" stroke-width="2.2"/></svg>`;
-  }
-  if (type === 'travel') {
-    return `<svg class="${cls}" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="#0c4a6e" stroke="#7dd3fc" stroke-width="2"/><path d="M9 18.5c3.5-5.5 7.5-7.8 14-8.5-1.2 6.2-3.8 10.2-9.2 13l-1.3-3.5L9 18.5z" fill="#fde047"/></svg>`;
-  }
-  // combat / objetivo
-  return `<svg class="${cls}" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 25l4-4m0 0l12-12 2-5-5 2-12 12m3 3l-2-2m12 6l-4-4m-4-4l-4-4" stroke="#f87171" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+  const src = MARKER_FILES[type] || MARKER_FILES.combat;
+  return `<img class="${cls}" src="${src}" alt="" decoding="async" />`;
 }
 
 function fmtNum(n) {
