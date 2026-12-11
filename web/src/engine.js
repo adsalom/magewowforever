@@ -223,6 +223,173 @@ function arePrereqsMet(q, doneSet, activeSet) {
 const CAPITAL_MAPS = new Set([1453, 1455, 1457, 1454, 1456, 1458]);
 const HORDE_TERRITORY_MAPS = new Set([1411, 1412, 1413, 1420, 1421]);
 
+// Continente por uiMapID: 0 = Reinos del Este, 1 = Kalimdor, 2 = Zephras Isle
+export const MAP_CONTINENT = {
+  1416: 0, 1417: 0, 1418: 0, 1419: 0, 1420: 0, 1421: 0, 1422: 0, 1423: 0,
+  1424: 0, 1425: 0, 1426: 0, 1427: 0, 1428: 0, 1429: 0, 1430: 0, 1431: 0,
+  1432: 0, 1433: 0, 1434: 0, 1435: 0, 1436: 0, 1437: 0, 1453: 0, 1455: 0,
+  1458: 0, 2548: 0,
+  1411: 1, 1412: 1, 1413: 1, 1438: 1, 1439: 1, 1440: 1, 1441: 1, 1442: 1,
+  1443: 1, 1444: 1, 1445: 1, 1446: 1, 1447: 1, 1448: 1, 1449: 1, 1450: 1,
+  1451: 1, 1452: 1, 1454: 1, 1456: 1, 1457: 1, 2482: 1, 2652: 1,
+  2521: 2
+};
+
+// Vecinos conectados a pie (extraído de ZoneTransitions.lua)
+const ADJACENT_MAPS = {
+  1429: [1453, 1436, 1433, 1431],
+  1436: [1429, 1431],
+  1431: [1436, 1429, 1433, 1434, 1430],
+  1433: [1429, 1431, 1428],
+  1426: [1455, 1432],
+  1432: [1426, 1437, 1418],
+  1437: [1432, 1417],
+  1417: [1437, 1424],
+  1424: [1417, 1416, 1425, 1421],
+  1416: [1424, 1422],
+  1425: [1424, 1422],
+  1418: [1432, 1427],
+  1427: [1418, 1428],
+  1428: [1427, 1433],
+  1434: [1431],
+  1435: [1430, 1419],
+  1419: [1435],
+  1422: [1416, 1425, 1420, 1423],
+  1423: [1422],
+  1439: [1440],
+  1440: [1439, 1442, 1448, 1447, 1413],
+  1442: [1440, 1443, 1413],
+  1443: [1442, 1444],
+  1444: [1443, 1441],
+  1445: [1413],
+  1446: [1441, 1449],
+  1448: [1440, 1450, 1452],
+  1449: [1446, 1451],
+  1451: [1449],
+  1452: [1448, 1450]
+};
+
+export function getTravelAdvice(fromMap, toMap) {
+  const f = Number(fromMap || 0);
+  const t = Number(toMap || 0);
+  if (!t || f === t) return null;
+
+  const fromCont = MAP_CONTINENT[f];
+  const toCont = MAP_CONTINENT[t];
+  const toName = ZONES[String(t)] || `Mapa ${t}`;
+
+  if ((ADJACENT_MAPS[f] || []).includes(t)) {
+    return { mode: 'walk', badge: 'A pie (zona vecina)', text: `Camina directo hacia ${toName} sin gastar vuelo.` };
+  }
+  if (t === 2548) {
+    return { mode: 'boat', badge: 'Barco / Vuelo Forever', text: `Ve a Riverglades en barco desde Puerto Bonvapor (Tanaris) → Powderfuse Port, o vuela a Farholde Keep.` };
+  }
+  if (fromCont === 2) {
+    return { mode: 'boat', badge: 'Dirigible', text: `Toma el dirigible de Valanaar Skydocks a Dalaran y baja a Costasur → barco a Menethil.` };
+  }
+  if (fromCont !== undefined && toCont !== undefined && fromCont !== toCont) {
+    if (toCont === 1) {
+      return { mode: 'boat', badge: 'Barco a Kalimdor', text: `Cruza en barco desde Ventormenta o Menethil → Auberdine (o Menethil → Theramore) para llegar a ${toName}.` };
+    }
+    return { mode: 'boat', badge: 'Barco a Reinos del Este', text: `Cruza en barco desde Auberdine → Ventormenta/Menethil (o usa Teleport: SW/IF) hacia ${toName}.` };
+  }
+  if (f === 1424 && (t === 1437 || t === 1432 || t === 1436 || t === 1433 || t === 1431)) {
+    return { mode: 'boat', badge: 'Barco directo', text: `Desde Costasur (Trabalomas) coge el barco directo a Puerto de Menethil (Humedales) y baja hacia ${toName}.` };
+  }
+  return { mode: 'flight', badge: '1 solo vuelo', text: `Vuela una sola vez hacia ${toName} y quédate ahí hasta completar todo el bloque.` };
+}
+
+// Construye un circuito limpio sin idas y vueltas:
+// 1) Recoge juntas las quests del mismo pueblo (!)
+// 2) Haz el bucle caminando por cercanía (⚔️)
+// 3) Entrega juntas en el pueblo (?) y deja aparte las de otro mapa (🦅 no volar por 1 quest)
+function buildCircuitSteps(planQuests, snapshot, chosenZone) {
+  const steps = [];
+  if (!chosenZone || planQuests.length === 0) return steps;
+
+  const travel = getTravelAdvice(snapshot?.m, chosenZone.mapId);
+  if (travel) {
+    steps.push({
+      kind: 'travel',
+      id: `travel-${chosenZone.mapId}`,
+      title: `Ve a ${chosenZone.zoneName}`,
+      badge: travel.badge,
+      mode: travel.mode,
+      detail: travel.text
+    });
+  }
+
+  // Agrupar misiones por clúster de NPC de recogida (radio <= 14 unidades en el mapa)
+  const notInLog = planQuests.filter((q) => !q.inLog);
+  const clusters = [];
+  for (const q of notInLog) {
+    let found = null;
+    for (const c of clusters) {
+      if (Math.hypot((q.x || 50) - c.x, (q.y || 50) - c.y) <= 14) {
+        found = c;
+        break;
+      }
+    }
+    if (found) {
+      found.quests.push(q);
+      found.x = found.quests.reduce((s, i) => s + (i.x || 50), 0) / found.quests.length;
+      found.y = found.quests.reduce((s, i) => s + (i.y || 50), 0) / found.quests.length;
+    } else {
+      clusters.push({ x: q.x || 50, y: q.y || 50, quests: [q] });
+    }
+  }
+
+  // Ordenar clústeres: primero el pueblo con más misiones (hub principal)
+  clusters.sort((a, b) => b.quests.length - a.quests.length);
+
+  // Fase de recogida en el hub principal si hay >= 2 misiones en el mismo pueblo
+  const batchedIds = new Set();
+  for (let ci = 0; ci < clusters.length; ci++) {
+    const c = clusters[ci];
+    if (c.quests.length >= 2) {
+      c.quests.forEach((q) => batchedIds.add(q.id));
+      steps.push({
+        kind: 'pickup-batch',
+        id: `pickup-${chosenZone.mapId}-${ci}`,
+        title: `Recoge ${c.quests.length} misiones juntas en el mismo pueblo`,
+        zoneName: chosenZone.zoneName,
+        x: Math.round(c.x * 10) / 10,
+        y: Math.round(c.y * 10) / 10,
+        quests: c.quests,
+        totalXp: c.quests.reduce((s, q) => s + q.effXp, 0)
+      });
+    }
+  }
+
+  // Fase de ejecución (una por una en orden óptimo de coordenadas)
+  for (const q of planQuests) {
+    const isRemoteTurnin = q.tm && q.tm !== chosenZone.mapId;
+    steps.push({
+      kind: 'quest',
+      id: `q-${q.id}`,
+      quest: q,
+      alreadyBatchedPickup: batchedIds.has(q.id),
+      isRemoteTurnin,
+      remoteZoneName: isRemoteTurnin ? ZONES[String(q.tm)] || `Mapa ${q.tm}` : null
+    });
+  }
+
+  // Fase de entrega masiva local al final del bucle (solo las que entregan en esta misma zona)
+  const localTurnins = planQuests.filter((q) => q.t && (!q.tm || q.tm === chosenZone.mapId));
+  if (localTurnins.length >= 2) {
+    steps.push({
+      kind: 'turnin-batch',
+      id: `turnin-${chosenZone.mapId}`,
+      title: `Entrega las ${localTurnins.length} misiones juntas en ${chosenZone.zoneName}`,
+      zoneName: chosenZone.zoneName,
+      quests: localTurnins,
+      totalXp: localTurnins.reduce((s, q) => s + q.effXp, 0)
+    });
+  }
+
+  return steps;
+}
+
 export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
   const lv = Math.max(1, Math.min(60, Number(snapshot?.lv || 1)));
   const maxXP = Number(snapshot?.xm) > 1 ? Number(snapshot.xm) : Number(LEVEL_XP[String(lv)] || 21300);
@@ -387,14 +554,33 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
     // Score matemático: prioriza zonas con suficiente XP para llenar el nivel, buena XP promedio por quest y afinidad de nivel
     const coverageXp = Math.min(totalXp, Math.max(remainingXP * 1.25, maxXP * 0.8));
     const levelFit = Math.max(0.35, 1 - Math.abs(avgLv - lv) * 0.14);
-    const currentZoneBonus = mapId === Number(snapshot?.m) ? 1.08 : 1.0;
+    const curMap = Number(snapshot?.m || 0);
+    const curCont = MAP_CONTINENT[curMap];
+    const zoneCont = MAP_CONTINENT[mapId];
+    const isCurrent = mapId === curMap;
+    const isNeighbor = (ADJACENT_MAPS[curMap] || []).includes(mapId);
+    const sameContinent = curCont !== undefined && zoneCont !== undefined && curCont === zoneCont;
+
+    // Regla anti-vuelos: premia fuertemente quedarte en tu continente / zona vecina sin cruzar océanos
+    const travelMultiplier = isCurrent
+      ? 1.38
+      : isNeighbor
+        ? 1.26
+        : sameContinent
+          ? 1.18
+          : 0.72;
+
     const factionPenalty = HORDE_TERRITORY_MAPS.has(mapId) ? 0.35 : 1.0;
     const logBonus = 1 + inLogCount * 0.08;
-    const score = Math.round((coverageXp * levelFit * currentZoneBonus * logBonus + avgXp * 2.5) * factionPenalty);
+    const score = Math.round((coverageXp * levelFit * travelMultiplier * logBonus + avgXp * 2.5) * factionPenalty);
 
     zoneRankings.push({
       mapId,
       zoneName: ZONES[String(mapId)] || `Mapa ${mapId}`,
+      continent: zoneCont,
+      sameContinent,
+      isNeighbor,
+      travelAdvice: getTravelAdvice(curMap, mapId),
       questCount: list.length,
       totalXp,
       avgXp: Math.round(avgXp),
@@ -503,6 +689,7 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
   const levelBarPct = maxXP > 0 ? Math.min(100, Math.round((currXP / maxXP) * 1000) / 10) : 0;
   const totalCoveredXP = Math.min(remainingXP, pinnedDungeonXP + plannedWorldXP);
   const coveragePct = remainingXP > 0 ? Math.min(100, Math.round((totalCoveredXP / remainingXP) * 100)) : 100;
+  const circuitSteps = buildCircuitSteps(planQuests, snapshot, chosenZoneObj);
 
   return {
     lv,
@@ -524,6 +711,7 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
     chosenZone: chosenZoneObj,
     bridgeZone,
     planQuests,
+    circuitSteps,
     deferredQuests,
     activeWorldQuests,
     activeDungeonQuests,

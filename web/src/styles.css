@@ -341,16 +341,82 @@
   }
 
   .gps-step-badge {
-    inline-size: 32px;
-    block-size: 32px;
+    inline-size: 36px;
+    block-size: 36px;
     border-radius: 10px;
     display: grid;
     place-items: center;
-    font-size: 1rem;
-    font-weight: 800;
-    background: rgba(56, 189, 248, 0.14);
-    color: var(--sky-bright);
+    background: rgba(10, 22, 44, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.22);
     flex-shrink: 0;
+  }
+
+  .wow-marker {
+    inline-size: 24px;
+    block-size: 24px;
+    display: inline-block;
+    vertical-align: middle;
+    flex-shrink: 0;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+  }
+
+  .wow-marker-sm {
+    inline-size: 18px;
+    block-size: 18px;
+  }
+
+  .wow-marker-lg {
+    inline-size: 28px;
+    block-size: 28px;
+  }
+
+  .batch-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-block: 14px;
+  }
+
+  .batch-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: rgba(4, 10, 22, 0.78);
+    border: 1px solid rgba(125, 211, 252, 0.16);
+  }
+
+  .batch-item-main { flex: 1; min-inline-size: 0; }
+  .batch-item-main strong { display: block; font-size: 0.9rem; color: var(--text-main); }
+  .batch-item-main small { display: block; font-size: 0.77rem; color: var(--text-muted); }
+
+  .legend-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    margin-block-start: 14px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: rgba(6, 13, 27, 0.72);
+    border: 1px solid var(--border-subtle);
+    font-size: 0.76rem;
+    color: var(--text-muted);
+  }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+
+  .no-fly-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: var(--sky-bright);
+    font-size: 0.79rem;
+    font-weight: 600;
   }
 
   .gps-step-line strong {
