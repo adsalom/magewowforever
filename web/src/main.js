@@ -227,7 +227,7 @@ function renderRealTimeQuestRow(q, status) {
           : ''
       }
 
-      ${note ? `<div class="note-banner" style="margin:2px 0;">📝 ${escapeHtml(note)}</div>` : ''}
+      ${note ? `<div class="note-banner" style="margin:2px 0;"><img class="wow-icon-xs" src="/icons/inv_misc_note_01.jpg" alt="" /><span>${escapeHtml(note)}</span></div>` : ''}
 
       <div class="rt-quest-foot">
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
@@ -236,7 +236,7 @@ function renderRealTimeQuestRow(q, status) {
           ${q.chainXp > q.effXp ? `<span class="badge badge-gold">Chain +${fmtNum(q.chainXp)}</span>` : ''}
         </div>
         <div style="display:flex;gap:4px;">
-          <button type="button" class="btn-ghost" data-note-qid="${q.id}" aria-label="Add note">📝</button>
+          <button type="button" class="btn-ghost" data-note-qid="${q.id}" aria-label="Add note"><img class="wow-icon-xs" src="/icons/inv_misc_note_01.jpg" alt="" /> Note</button>
           ${status === 'to-pickup' ? `<button type="button" class="btn-ghost" data-skip-qid="${q.id}">Skip</button>` : ''}
         </div>
       </div>
@@ -264,24 +264,27 @@ function renderGpsTab(opt) {
       <section class="coach-card tone-${escapeHtml(coach.tone)}">
         <div class="coach-top">
           <span class="coach-tag">${escapeHtml(coach.tag)}</span>
-          <span class="coach-mobs">≈ ${coach.mobsEstimate <= 1 ? '1–2' : fmtNum(coach.mobsEstimate)} mobs (~${coach.baseMobXP} XP/mob)</span>
+          <span class="coach-mobs">~${coach.mobsEstimate <= 1 ? '1–2' : fmtNum(coach.mobsEstimate)} mobs (${coach.baseMobXP} XP/mob)</span>
         </div>
         <h2 class="coach-headline">${escapeHtml(coach.headline)}</h2>
-        <p class="coach-action">👉 ${escapeHtml(coach.action)}</p>
-        <div class="coach-reload">🔄 ${escapeHtml(coach.reloadTip)}</div>
+        <p class="coach-action">${wowMarker(coach.tone === 'ready' ? 'turnin-gold' : coach.tone === 'pickup' ? 'bang-gold' : 'travel', 'wow-marker-sm')}<span>${escapeHtml(coach.action)}</span></p>
+        <div class="coach-reload"><img class="wow-icon-xs" src="/icons/spell_nature_timestop.jpg" alt="" /><span>${escapeHtml(coach.reloadTip)}</span></div>
       </section>
     `
         : ''
     }
 
     <section class="zone-banner">
-      <div>
-        <h2>📍 Target Zone: ${escapeHtml(opt.chosenZone.zoneName)}</h2>
-        <p>
-          ${escapeHtml(continentLabel(opt.chosenZone.continent))}
-          ${travel ? ` · ${escapeHtml(travel.badge)}` : ' · You are here'}
-          · Covers <strong>${opt.coveragePct}%</strong> to Lv ${opt.lv + 1}
-        </p>
+      <div class="zone-banner-left">
+        <img class="wow-marker" src="/ui/map-icon.png" alt="" style="inline-size:32px;block-size:32px;" />
+        <div>
+          <h2>Target Zone: ${escapeHtml(opt.chosenZone.zoneName)}</h2>
+          <p>
+            ${escapeHtml(continentLabel(opt.chosenZone.continent))}
+            ${travel ? ` · ${escapeHtml(travel.badge)}` : ' · You are here'}
+            · Covers <strong>${opt.coveragePct}%</strong> to Lv ${opt.lv + 1}
+          </p>
+        </div>
       </div>
       <button type="button" class="btn-zone-switch" command="show-modal" commandfor="zone-dialog" id="btn-open-zones">
         Switch Zone ▾
@@ -638,7 +641,7 @@ function render() {
           </div>
         </div>
         <button type="button" class="btn btn-primary" command="show-modal" commandfor="sync-dialog" id="btn-open-sync">
-          ↻ Sync
+          Sync
         </button>
       </div>
     </header>
@@ -659,7 +662,7 @@ function render() {
     <nav class="bottom-nav" aria-label="Primary navigation">
       <div class="bottom-nav-inner" role="tablist">
         <button type="button" class="nav-tab" role="tab" data-tab="gps" aria-selected="${currentTab === 'gps'}">
-          <img src="/icons/spell_arcane_arcane04.jpg" alt="" />
+          <img src="/ui/journal-icon.png" alt="" />
           <span>Guide</span>
         </button>
         <button type="button" class="nav-tab" role="tab" data-tab="dungeons" aria-selected="${currentTab === 'dungeons'}">
