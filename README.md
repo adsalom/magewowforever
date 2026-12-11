@@ -13,13 +13,9 @@ Live: https://wow.sitioswebya.com
 
 ## Flujo de despliegue (Git → Cloudflare)
 
-1. Instalar dependencias del frontend:
-   ```bash
-   cd web && npm install
-   ```
-2. Compilar frontend y desplegar en Cloudflare Workers:
+1. Compilar y desplegar directo en Cloudflare desde la raíz:
    ```bash
    npm run deploy
    ```
 
-> **Tip:** En el panel de Cloudflare (Workers & Pages → `clow-skyborne` → Settings → Build) puedes conectar este repositorio `adsalom/magewowforever` poniendo como comando de build `cd web && npm ci && npm run build` y comando de despliegue `cd worker && npx wrangler deploy` para auto-desplegar con cada `git push`.
+> **Auto-deploy en Cloudflare:** Este repositorio está pensado para usarse en la raíz con comando de compilación `npm run build` y comando de despliegue `npx wrangler deploy`.

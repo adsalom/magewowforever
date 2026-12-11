@@ -1,5 +1,5 @@
 name = "clow-skyborne"
-main = "src/index.js"
+main = "worker/src/index.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
@@ -8,7 +8,7 @@ routes = [
 ]
 
 [assets]
-directory = "../web/dist"
+directory = "web/dist"
 binding = "ASSETS"
 
 [[kv_namespaces]]
