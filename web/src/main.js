@@ -165,17 +165,31 @@ function initFromUrl() {
 
 function renderLootButton(item, uid) {
   const tipId = `tip-${uid}`;
+  const t = item.tip || {};
   return `
-    <button type="button" class="gear-pill" interestfor="${tipId}" popovertarget="${tipId}" popovertargetaction="show" aria-label="${escapeHtml(item.name)}">
+    <button type="button" class="gear-pill" data-tip-id="${tipId}" aria-describedby="${tipId}" aria-label="${escapeHtml(item.name)}">
       <img class="wow-icon wow-icon-sm ${qualityClass(item.quality)}" src="/icons/${escapeHtml(item.icon)}.jpg" alt="" />
       <span>
-        <strong class="${qualityTextClass(item.quality)}" style="display:block;font-size:0.81rem;">${escapeHtml(item.name)}</strong>
-        <small style="color:var(--text-muted);font-size:0.72rem;">${escapeHtml(item.slot)}</small>
+        <strong class="${qualityTextClass(item.quality)}" style="display:block;font-size:0.83rem;">${escapeHtml(item.name)}</strong>
+        <small style="color:var(--text-muted);font-size:0.72rem;">${escapeHtml(item.slot)}${t.ilvl ? ` · iLvl ${t.ilvl}` : ''}</small>
       </span>
     </button>
-    <div id="${tipId}" popover="hint" role="tooltip" class="wow-tooltip">
-      <strong class="${qualityTextClass(item.quality)}">${escapeHtml(item.name)}</strong><br />
-      <small style="color:var(--sky-bright)">${escapeHtml(item.slot)} · ID #${item.id || ''}</small>
+    <div id="${tipId}" popover="manual" role="tooltip" class="wow-tooltip">
+      <div class="tt-name ${qualityTextClass(item.quality)}">${escapeHtml(item.name)}</div>
+      ${t.ilvl ? `<div class="tt-gold">Item Level ${t.ilvl}</div>` : ''}
+      ${t.bind ? `<div class="tt-white">${escapeHtml(t.bind)}</div>` : ''}
+      <div class="tt-split"><span>${escapeHtml(item.slot)}</span></div>
+      ${t.armor ? `<div class="tt-white">${escapeHtml(t.armor)}</div>` : ''}
+      ${
+        t.dmg
+          ? `<div class="tt-split"><span>${escapeHtml(t.dmg)}</span>${t.spd ? `<span>${escapeHtml(t.spd)}</span>` : ''}</div>`
+          : ''
+      }
+      ${t.dps ? `<div class="tt-white">${escapeHtml(t.dps)}</div>` : ''}
+      ${(t.stats || []).map((st) => `<div class="tt-white">${escapeHtml(st)}</div>`).join('')}
+      ${t.reqLv ? `<div class="tt-white" style="margin-block-start:4px;">Requires Level ${t.reqLv}</div>` : ''}
+      ${(t.effects || []).map((ef) => `<div class="tt-green">${escapeHtml(ef)}</div>`).join('')}
+      ${t.drop ? `<div class="tt-drop">Dropped by: ${escapeHtml(t.drop)}</div>` : ''}
     </div>
   `;
 }
@@ -748,7 +762,91 @@ function wireDialogFallback(dialog, triggerBtn) {
   }
 }
 
+let activeTooltipEl = null;
+
+function closeAllTooltips(except = null) {
+  document.querySelectorAll('.wow-tooltip:popover-open').forEach((el) => {
+    if (el !== except) {
+      try { el.hidePopover(); } catch {}
+    }
+  });
+  if (except === null) activeTooltipEl = null;
+}
+
+function positionTooltipNear(tip, trigger) {
+  if (!tip || !trigger) return;
+  const r = trigger.getBoundingClientRect();
+  const margin = 10;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const tw = tip.offsetWidth || 280;
+  const th = tip.offsetHeight || 160;
+
+  // Preferir a la derecha del ítem en escritorio; si no cabe, arriba o abajo centrado
+  let left = r.right + 10;
+  let top = r.top;
+
+  if (left + tw + margin > vw) {
+    // Probar a la izquierda
+    if (r.left - tw - 10 >= margin) {
+      left = r.left - tw - 10;
+    } else {
+      // Móvil / iPad estrecho: centrar horizontalmente encima o debajo del ítem
+      left = Math.max(margin, Math.min(vw - tw - margin, r.left));
+      top = r.bottom + 8;
+      if (top + th + margin > vh && r.top - th - 8 >= margin) {
+        top = r.top - th - 8;
+      }
+    }
+  }
+
+  top = Math.max(margin, Math.min(vh - th - margin, top));
+  tip.style.left = `${Math.round(left)}px`;
+  tip.style.top = `${Math.round(top)}px`;
+}
+
+function wireTooltips() {
+  document.querySelectorAll('.gear-pill[data-tip-id]').forEach((btn) => {
+    const tip = document.getElementById(btn.dataset.tipId);
+    if (!tip) return;
+
+    const showTip = () => {
+      closeAllTooltips(tip);
+      try {
+        if (!tip.matches(':popover-open')) tip.showPopover();
+      } catch {}
+      positionTooltipNear(tip, btn);
+      activeTooltipEl = tip;
+    };
+
+    const hideTip = () => {
+      try {
+        if (tip.matches(':popover-open')) tip.hidePopover();
+      } catch {}
+      if (activeTooltipEl === tip) activeTooltipEl = null;
+    };
+
+    // Ratón en escritorio (hover instantáneo)
+    btn.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'mouse') showTip();
+    });
+    btn.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') hideTip();
+    });
+    btn.addEventListener('focus', showTip);
+    btn.addEventListener('blur', hideTip);
+
+    // Toque en iPad o clic explícito
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (tip.matches(':popover-open')) hideTip();
+      else showTip();
+    });
+  });
+}
+
 function wireEvents() {
+  wireTooltips();
   document.querySelectorAll('.nav-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
       currentTab = btn.dataset.tab;
@@ -926,6 +1024,13 @@ document.addEventListener(
   },
   true
 );
+
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('.gear-pill[data-tip-id]')) {
+    closeAllTooltips();
+  }
+});
+window.addEventListener('scroll', () => closeAllTooltips(), { passive: true });
 
 initFromUrl();
 render();

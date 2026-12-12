@@ -8,6 +8,7 @@ Compilador de base de datos real de WoW Forever para el Optimizador Matemático 
 """
 
 import concurrent.futures
+import html as html_lib
 import json
 import os
 import re
@@ -144,6 +145,103 @@ def load_quest_chains_fdj():
     return chains
 
 
+def clean_html_text(s):
+    if not s:
+        return ""
+    s = re.sub(r"<!--.*?-->", "", s, flags=re.S)
+    s = re.sub(r"<[^>]+>", "", s)
+    return re.sub(r"\s+", " ", html_lib.unescape(s)).strip()
+
+
+def parse_wowhead_tooltip(raw_html):
+    """Extrae los stats estructurados de un tooltip de Wowhead Forever (sin HTML crudo)."""
+    if not raw_html:
+        return None
+    tip = {}
+
+    m_ilvl = re.search(r"Item Level\s*(?:<!--ilvl-->)?(\d+)", raw_html)
+    if m_ilvl:
+        tip["ilvl"] = int(m_ilvl.group(1))
+
+    m_bind = re.search(r"(Binds when picked up|Binds when equipped|Binds when used)", raw_html)
+    if m_bind:
+        tip["bind"] = m_bind.group(1)
+
+    m_armor = re.search(r"(?:<!--amr-->)(\d+\s+Armor)", raw_html)
+    if m_armor:
+        tip["armor"] = m_armor.group(1)
+
+    m_dmg = re.search(r"(?:<!--dmg-->)([^<]+Damage)", raw_html)
+    if m_dmg:
+        tip["dmg"] = clean_html_text(m_dmg.group(1))
+
+    m_spd = re.search(r"Speed\s*(?:<!--spd-->)([0-9.]+)", raw_html)
+    if m_spd:
+        tip["spd"] = f"Speed {m_spd.group(1)}"
+
+    m_dps = re.search(r"(?:<!--dps-->)(\([^<]+\))", raw_html)
+    if m_dps:
+        tip["dps"] = clean_html_text(m_dps.group(1))
+
+    # Primary & resistance stats (+X Intellect, +X Stamina, +X Spirit, +X Resistance, etc.)
+    stats = []
+    for m_st in re.finditer(r"<span><!--stat\d+-->([^<]+)</span>", raw_html):
+        val = clean_html_text(m_st.group(1))
+        if val and val not in stats:
+            stats.append(val)
+    for m_res in re.finditer(r"<br>(\+\d+\s+[A-Za-z]+\s+Resistance)", raw_html):
+        val = clean_html_text(m_res.group(1))
+        if val and val not in stats:
+            stats.append(val)
+    if stats:
+        tip["stats"] = stats
+
+    m_rlvl = re.search(r"Requires Level\s*(?:<!--rlvl-->)?(\d+)", raw_html)
+    if m_rlvl:
+        tip["reqLv"] = int(m_rlvl.group(1))
+
+    # Efectos verdes (Equip:, Use:, Chance on hit:, Set:) respetando <span> anidados
+    effects = []
+    pos = 0
+    while True:
+        idx = raw_html.find('<span class="q2">', pos)
+        if idx == -1:
+            break
+        start = idx + len('<span class="q2">')
+        depth = 1
+        cur = start
+        while depth > 0 and cur < len(raw_html):
+            next_open = raw_html.find("<span", cur)
+            next_close = raw_html.find("</span>", cur)
+            if next_close == -1:
+                cur = len(raw_html)
+                break
+            if next_open != -1 and next_open < next_close:
+                depth += 1
+                cur = next_open + 5
+            else:
+                depth -= 1
+                if depth == 0:
+                    inner = raw_html[start:next_close]
+                    txt = clean_html_text(inner)
+                    if txt and any(txt.startswith(p) for p in ("Equip:", "Use:", "Chance on hit:", "Set:")):
+                        if txt not in effects:
+                            effects.append(txt)
+                cur = next_close + 7
+        pos = cur
+    if effects:
+        tip["effects"] = effects
+
+    m_drop = re.search(r'whtt-droppedby">Dropped by:\s*([^<]+)</div>', raw_html)
+    m_ch = re.search(r'whtt-dropchance">Drop Chance:\s*([^<]+)</div>', raw_html)
+    if m_drop:
+        who = clean_html_text(m_drop.group(1))
+        ch = clean_html_text(m_ch.group(1)) if m_ch else ""
+        tip["drop"] = f"{who} ({ch})" if ch else who
+
+    return tip if tip else None
+
+
 def fetch_wowhead_icon(kind, obj_id, envs=(16, 4, 1)):
     for env in envs:
         url = f"https://nether.wowhead.com/tooltip/{kind}/{obj_id}?dataEnv={env}&locale=0"
@@ -153,10 +251,11 @@ def fetch_wowhead_icon(kind, obj_id, envs=(16, 4, 1)):
                 data = json.loads(resp.read().decode("utf-8"))
             icon = (data.get("icon") or "").lower().strip()
             if icon:
-                return icon, data.get("quality")
+                tip = parse_wowhead_tooltip(data.get("tooltip", "")) if kind == "item" else None
+                return icon, data.get("quality"), tip
         except Exception:
             continue
-    return None, None
+    return None, None, None
 
 
 def download_icon_file(icon_name):
@@ -615,19 +714,19 @@ def resolve_all_verified_icons(dungeons):
     item_icon_cache = {}
 
     def work_spell(sp):
-        icon, _ = fetch_wowhead_icon("spell", sp["id"], envs=(16, 4, 1))
+        icon, _, _ = fetch_wowhead_icon("spell", sp["id"], envs=(16, 4, 1))
         return sp["key"], icon
 
     def work_item(iid):
-        icon, qual = fetch_wowhead_icon("item", iid, envs=(16, 4, 1))
-        return iid, icon, qual
+        icon, qual, tip = fetch_wowhead_icon("item", iid, envs=(16, 4, 1))
+        return iid, icon, qual, tip
 
-    print(f"Verificando iconos exactos de {len(verified_spells)} hechizos y {len(item_ids)} ítems en Wowhead Forever (dataEnv=16)...")
+    print(f"Verificando iconos y stats reales de {len(verified_spells)} hechizos y {len(item_ids)} ítems en Wowhead Forever (dataEnv=16)...")
     with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
         for key, icon in pool.map(work_spell, verified_spells):
             spell_icon_cache[key] = icon or "spell_arcane_arcane01"
-        for iid, icon, qual in pool.map(work_item, sorted(item_ids)):
-            item_icon_cache[iid] = (icon or "inv_misc_questionmark", qual)
+        for iid, icon, qual, tip in pool.map(work_item, sorted(item_ids)):
+            item_icon_cache[iid] = (icon or "inv_misc_questionmark", qual, tip)
 
     # Descargar todos los iconos necesarios (hechizos + ítems + iconos de mazmorra)
     all_icons = set(spell_icon_cache.values()) | {v[0] for v in item_icon_cache.values()} | {d["icon"] for d in dungeons}
@@ -638,16 +737,18 @@ def resolve_all_verified_icons(dungeons):
     ok_count = sum(1 for r in results if r)
     print(f"Iconos verificados y descargados: {ok_count}/{len(all_icons)}")
 
-    # Aplicar iconos verificados a hechizos y loot
+    # Aplicar iconos verificados y stats reales a hechizos y loot
     for sp in verified_spells:
         sp["icon"] = spell_icon_cache[sp["key"]]
 
     for d in dungeons:
         for l in d["loot"]:
-            icon, qual = item_icon_cache.get(l["id"], ("inv_misc_questionmark", l["quality"]))
+            icon, qual, tip = item_icon_cache.get(l["id"], ("inv_misc_questionmark", l["quality"], None))
             l["icon"] = icon
             if qual:
                 l["quality"] = qual
+            if tip:
+                l["tip"] = tip
             l.pop("priority", None)
 
     cozy_icon = item_icon_cache[211527][0]
