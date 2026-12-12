@@ -419,7 +419,54 @@ def load_fdj_spanish_locales():
     return dg_es, quest_es
 
 
-def parse_dungeons_fdj(xp_map, chains_map, es_names, dg_es, quest_es):
+def load_all_pickup_pins():
+    """Indexa zona, NPC y coordenadas (x, y) de recogida de cualquier misión Alianza/Neutral en QuestPins.lua."""
+    path = os.path.join(WOW_ADDONS, "OneForAll", "Data", "QuestPins.lua")
+    pins = {}
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        txt = f.read()
+    for z_str, body in re.findall(r"\[(\d+)\]\s*=\s*\[\[(.*?)\]\]", txt, re.S):
+        z = int(z_str)
+        zname = ZONE_NAMES.get(z)
+        if not zname:
+            continue
+        cur_giver = None
+        for line in body.splitlines():
+            line = line.strip()
+            if not line or line.startswith("~") or line.startswith("?"):
+                continue
+            if line.startswith("!"):
+                parts = line[1:].split(",", 2)
+                if len(parts) == 3:
+                    cur_giver = (round(float(parts[0]), 1), round(float(parts[1]), 1), parts[2])
+                continue
+            if "|" not in line or not cur_giver:
+                continue
+            parts = line.split("|")
+            if len(parts) < 6 or not parts[0].isdigit():
+                continue
+            qid = int(parts[0])
+            side = parts[4]
+            if side == "H":
+                continue
+            if qid not in pins:
+                pins[qid] = {"zone": zname, "npc": cur_giver[2], "x": cur_giver[0], "y": cur_giver[1]}
+    return pins
+
+
+def is_inside_dungeon_pickup(pickup, note=""):
+    txt = f"{pickup or ''} {note or ''}".lower()
+    if not txt.strip():
+        return False
+    if "outside" in txt or "before entering" in txt:
+        return False
+    return bool(re.search(
+        r"\binside\b|in the dungeon|drops? from|dropped by|from boss|auto[- ]?accept|escort inside|cell in |tablet inside|object inside|in the instance",
+        txt,
+    ))
+
+
+def parse_dungeons_fdj(xp_map, chains_map, pin_lookup):
     path = os.path.join(WOW_ADDONS, "ForeverDungeonJournal", "Data", "Dungeons.lua")
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         txt = f.read()
@@ -490,20 +537,38 @@ def parse_dungeons_fdj(xp_map, chains_map, es_names, dg_es, quest_es):
                 base_xp = xp_entry[1] if xp_entry else (int(fb_xp_m.group(1)) if fb_xp_m else estimate_xp(qlvl))
                 req_lv = int(req_m.group(1)) if req_m else max(1, min_lv - 2)
 
-                prereqs = [{"id": pr["id"], "name": pr["name"]} for pr in chains_map.get(qid, [])]
+                prereqs = []
+                for pr in chains_map.get(qid, []):
+                    p_pin = pin_lookup.get(pr["id"])
+                    step = {"id": pr["id"], "name": pr["name"]}
+                    if p_pin:
+                        step["zone"] = p_pin["zone"]
+                        step["npc"] = p_pin["npc"]
+                        step["x"] = p_pin["x"]
+                        step["y"] = p_pin["y"]
+                    prereqs.append(step)
 
                 q_en_name = name_m.group(1)
+                q_pin = pin_lookup.get(qid)
+                inside_flag = is_inside_dungeon_pickup(pickup, note)
 
                 seen_qids.add(qid)
-                quests.append({
+                q_obj = {
                     "id": qid,
                     "name": q_en_name,
                     "lv": qlvl,
                     "rl": req_lv,
                     "xp": base_xp,
                     "pickup": pickup,
+                    "inside": inside_flag or None,
                     "prereqs": prereqs,
-                })
+                }
+                if q_pin and not inside_flag:
+                    q_obj["zone"] = q_pin["zone"]
+                    q_obj["npc"] = q_pin["npc"]
+                    q_obj["x"] = q_pin["x"]
+                    q_obj["y"] = q_pin["y"]
+                quests.append(q_obj)
                 dungeon_quest_map[qid] = dname
 
         # Omitir mazmorras sin ninguna quest Alianza/Neutral (excepto Shaper's Terrace)
@@ -825,8 +890,8 @@ def main():
     es_names = load_spanish_names()
     obj_map = load_quest_objectives()
     chains_map = load_quest_chains_fdj()
-    dg_es, quest_es = load_fdj_spanish_locales()
-    dungeons, dungeon_quest_map = parse_dungeons_fdj(xp_map, chains_map, es_names, dg_es, quest_es)
+    pin_lookup = load_all_pickup_pins()
+    dungeons, dungeon_quest_map = parse_dungeons_fdj(xp_map, chains_map, pin_lookup)
     quests = parse_alliance_skyborne_quests(xp_map, es_names, obj_map, dungeon_quest_map)
 
     # Asegurar que todas las quests de mazmorra y prereqs de FDJ + Special Chains existan en el índice de bitset

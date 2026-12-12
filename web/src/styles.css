@@ -804,6 +804,135 @@
     color: var(--ink-muted);
   }
 
+  /* Semáforo Pre-Dungeon Readiness */
+  .dg-readiness {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 11px;
+    border-radius: var(--radius-inner);
+    border: 1px solid var(--bronze-dark);
+    background: #130f0b;
+  }
+  .dg-readiness strong {
+    font-family: var(--font-display);
+    font-size: 0.76rem;
+    letter-spacing: 0.05em;
+  }
+  .dg-readiness span {
+    font-size: 0.76rem;
+    color: var(--ink-muted);
+  }
+  .dg-readiness.rd-ready {
+    border-color: #4f9446;
+    background: linear-gradient(180deg, rgba(35, 72, 31, 0.55), rgba(16, 30, 14, 0.72));
+  }
+  .dg-readiness.rd-ready strong { color: #9df293; }
+  .dg-readiness.rd-prep-needed {
+    border-color: #b5682a;
+    background: linear-gradient(180deg, rgba(84, 34, 16, 0.55), rgba(30, 14, 9, 0.78));
+  }
+  .dg-readiness.rd-prep-needed strong { color: #ffbe73; }
+  .dg-readiness.rd-all-done {
+    border-color: var(--bronze-bright);
+    background: linear-gradient(180deg, rgba(74, 56, 20, 0.45), rgba(20, 16, 10, 0.78));
+  }
+  .dg-readiness.rd-all-done strong { color: var(--gold-wow); }
+
+  .dg-checklist {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-block-start: 10px;
+  }
+  .dg-q-row {
+    padding: 9px 10px;
+    border-radius: var(--radius-inner);
+    background: #19140f;
+    border: 1px solid rgba(166, 124, 59, 0.22);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .dg-q-row.status-done { opacity: 0.6; }
+  .dg-q-row.status-done .dg-q-title span { text-decoration: line-through; color: var(--ink-muted); }
+  .dg-q-row.status-in-log { border-color: rgba(79, 148, 70, 0.55); }
+  .dg-q-row.status-chain-locked { border-color: rgba(196, 122, 42, 0.55); }
+  .dg-q-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .dg-q-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    color: var(--ink-light);
+  }
+  .dg-q-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+  }
+  .dg-loc {
+    font-size: 0.76rem;
+    color: var(--ink-muted);
+    line-height: 1.35;
+  }
+  .dg-loc strong { color: var(--ink-light); }
+
+  .dg-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 2px;
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    border: 1px solid transparent;
+  }
+  .pill-missing { background: rgba(138, 28, 24, 0.55); border-color: #c95a4b; color: #ffd4cc; }
+  .pill-chain { background: rgba(133, 74, 16, 0.55); border-color: #d98e32; color: #ffe0a8; }
+  .pill-inlog { background: rgba(34, 84, 34, 0.6); border-color: #5cc458; color: #b7ffaf; }
+  .pill-ready { background: rgba(145, 108, 22, 0.45); border-color: var(--gold-wow); color: var(--gold-wow); }
+  .pill-inside { background: rgba(24, 58, 94, 0.6); border-color: #5ca2e6; color: #cbe6ff; }
+  .pill-done { background: #120e0a; border-color: var(--bronze-dark); color: var(--ink-muted); }
+
+  .dg-chain-box {
+    margin-block-start: 3px;
+    padding: 8px 10px;
+    border-radius: var(--radius-inner);
+    background: rgba(14, 10, 7, 0.85);
+    border-inline-start: 3px solid #d98e32;
+    font-size: 0.76rem;
+    color: var(--ink-light);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .dg-chain-start strong { color: var(--gold-wow); }
+  .dg-chain-fold > summary {
+    cursor: pointer;
+    color: var(--gold-soft);
+    font-weight: 700;
+    font-size: 0.74rem;
+  }
+  .dg-chain-list {
+    margin: 6px 0 0;
+    padding-inline-start: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+  }
+  .dg-chain-list li.chain-done { text-decoration: line-through; opacity: 0.6; }
+  .dg-chain-list li.chain-next { color: var(--gold-wow); font-weight: 700; }
+
   .clean-fold {
     border: 1px solid rgba(166, 124, 59, 0.25);
     border-radius: var(--radius-inner);

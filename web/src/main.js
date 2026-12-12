@@ -395,8 +395,85 @@ function renderGpsTab(opt) {
   `;
 }
 
+function renderDungeonQuestItem(q) {
+  const statusMap = {
+    'missing-outside': { icon: 'bang-blue', pill: '<span class="dg-pill pill-missing">GRAB OUTSIDE</span>' },
+    'chain-locked': { icon: 'bang-blue', pill: '<span class="dg-pill pill-chain">CHAIN LOCKED</span>' },
+    turnin: { icon: 'turnin-gold', pill: '<span class="dg-pill pill-ready">TURN IN</span>' },
+    'in-log': { icon: 'combat', pill: '<span class="dg-pill pill-inlog">IN LOG · READY</span>' },
+    inside: { icon: 'bang-gold', pill: '<span class="dg-pill pill-inside">INSIDE DUNGEON</span>' },
+    'too-low': { icon: 'turnin-silver', pill: `<span class="dg-pill pill-done">REQUIRES LV ${q.rl}</span>` },
+    done: { icon: 'turnin-gold', pill: '<span class="dg-pill pill-done">COMPLETED</span>' }
+  };
+  const cfg = statusMap[q.status] || statusMap['missing-outside'];
+
+  const locChip = q.zone
+    ? `<span class="dg-loc">Pick up: <strong>${escapeHtml(q.npc || 'NPC')}</strong> · ${escapeHtml(q.zone)} <span class="coord-chip">${q.x}, ${q.y}</span></span>`
+    : q.pickup
+      ? `<span class="dg-loc">${q.isInside ? 'Inside dungeon: ' : 'Pick up: '}${escapeHtml(q.pickup)}</span>`
+      : '';
+
+  const nextPr = q.nextPrereq;
+  const chainBox =
+    q.status === 'chain-locked' && q.prereqs?.length
+      ? `
+      <div class="dg-chain-box">
+        <div class="dg-chain-start">
+          <strong>Start here (Step ${nextPr.stepNum}/${q.prereqs.length}):</strong>
+          ${escapeHtml(nextPr.name)}
+          ${
+            nextPr.zone
+              ? ` · <strong>${escapeHtml(nextPr.npc || 'NPC')}</strong> (${escapeHtml(nextPr.zone)} <span class="coord-chip">${nextPr.x}, ${nextPr.y}</span>)`
+              : ''
+          }
+        </div>
+        ${
+          q.prereqs.length > 1
+            ? `
+          <details class="dg-chain-fold">
+            <summary>Full chain (${q.prereqs.filter((p) => p.done).length}/${q.prereqs.length} done)</summary>
+            <ol class="dg-chain-list">
+              ${q.prereqs
+                .map(
+                  (p) => `
+                <li class="${p.done ? 'chain-done' : p.id === nextPr.id ? 'chain-next' : ''}">
+                  <span>${escapeHtml(p.name)}</span>
+                  ${p.zone ? `<small> — ${escapeHtml(p.npc || 'NPC')}, ${escapeHtml(p.zone)} (${p.x}, ${p.y})</small>` : ''}
+                  ${p.done ? ' <em>(Done)</em>' : p.active ? ' <em>(In Log)</em>' : ''}
+                </li>
+              `
+                )
+                .join('')}
+            </ol>
+          </details>
+        `
+            : ''
+        }
+      </div>
+    `
+      : '';
+
+  return `
+    <div class="dg-q-row status-${q.status}">
+      <div class="dg-q-top">
+        <strong class="dg-q-title">
+          ${wowMarker(cfg.icon, 'wow-marker-sm')}
+          <span>[${q.lv}] ${escapeHtml(q.name)}</span>
+        </strong>
+        <span class="queue-xp">+${fmtNum(q.effXp)}</span>
+      </div>
+      <div class="dg-q-meta">
+        ${cfg.pill}
+        ${q.status !== 'done' && q.status !== 'in-log' && q.status !== 'turnin' ? locChip : ''}
+        ${q.status === 'in-log' ? '<span class="dg-loc">Already accepted in WoW — ready for the run.</span>' : ''}
+      </div>
+      ${chainBox}
+    </div>
+  `;
+}
+
 // =========================================================================
-// VISTA 2: MAZMORRAS (! AZUL DE MAZMORRA + FOREVER DUNGEON JOURNAL)
+// VISTA 2: MAZMORRAS (PRE-DUNGEON READINESS CHECKLIST + FOREVER DUNGEON JOURNAL)
 // =========================================================================
 function renderDungeonsTab(opt) {
   const list = showAllDungeons ? opt.dungeonsEvaluated : opt.recommendedDungeons;
@@ -422,39 +499,24 @@ function renderDungeonsTab(opt) {
             ${d.isCustom ? '<span class="badge badge-sky">Forever</span>' : ''}
           </div>
 
+          <div class="dg-readiness rd-${d.readiness.status}">
+            <strong>${escapeHtml(d.readiness.label)}</strong>
+            <span>${escapeHtml(d.readiness.detail)}</span>
+          </div>
+
           <div style="display:flex;flex-wrap:wrap;gap:6px;">
             <span class="badge badge-gold">+${fmtNum(d.totalPendingXP)} Quest XP (${d.levelPct}% level)</span>
             <span class="badge">${d.pendingCount} pending</span>
           </div>
 
           <button type="button" class="btn ${d.pinned ? 'btn-gold' : 'btn-primary'}" data-pin-dg="${escapeHtml(d.id)}">
-            ${d.pinned ? '★ Counted for this level (tap to remove)' : '+ Count this Dungeon (fewer world quests)'}
+            ${d.pinned ? 'Counted for this level (tap to remove)' : '+ Count this Dungeon (fewer world quests)'}
           </button>
 
           <details class="clean-fold">
-            <summary>View ${d.quests.length} quests &amp; prerequisites</summary>
-            <div style="display:flex;flex-direction:column;gap:8px;margin-block-start:10px;">
-              ${d.quests
-                .map(
-                  (q) => `
-                <div style="font-size:0.82rem;padding-block-end:6px;border-block-end:1px solid rgba(255,255,255,0.06);">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <strong style="display:inline-flex;align-items:center;gap:5px;${q.done ? 'text-decoration:line-through;color:var(--text-muted);' : ''}">
-                      ${q.done ? wowMarker('turnin-gold', 'wow-marker-sm') : wowMarker('bang-blue', 'wow-marker-sm')}
-                      [${q.lv}] ${escapeHtml(q.name)}
-                    </strong>
-                    <span style="color:var(--sky-bright);white-space:nowrap;">+${fmtNum(q.effXp)}</span>
-                  </div>
-                  <div style="color:var(--text-muted);font-size:0.75rem;">${escapeHtml(q.pickup || 'Inside the dungeon')}</div>
-                  ${
-                    !q.done && q.missingPrereqs.length
-                      ? `<div style="color:var(--text-gold);font-size:0.74rem;margin-block-start:2px;">Prereq first: ${q.missingPrereqs.map((p) => escapeHtml(p.name)).join(' → ')}</div>`
-                      : ''
-                  }
-                </div>
-              `
-                )
-                .join('')}
+            <summary>Pre-Dungeon Quest Checklist (${d.quests.length} quests)</summary>
+            <div class="dg-checklist">
+              ${d.quests.map((q) => renderDungeonQuestItem(q)).join('')}
             </div>
           </details>
 

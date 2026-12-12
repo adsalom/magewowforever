@@ -407,55 +407,112 @@ export function runMathOptimizer(snapshot, prefs = DEFAULT_PREFS) {
   const pinnedDgSet = new Set(prefs?.pinnedDungeons || []);
   const spellSet = new Set(snapshot?.s || []);
 
-  // 1. Evaluar TODAS las mazmorras de ForeverDungeonJournal
+  // 1. Evaluar TODAS las mazmorras de ForeverDungeonJournal con Checklist Pre-Dungeon
+  const DG_STATUS_ORDER = {
+    'missing-outside': 0,
+    'chain-locked': 1,
+    turnin: 2,
+    'in-log': 3,
+    inside: 4,
+    'too-low': 5,
+    done: 6
+  };
+
   const dungeonsEvaluated = DUNGEONS.map((d) => {
     const quests = d.quests.map((dq) => {
       const done = doneSet.has(dq.id);
       const active = activeSet.has(dq.id);
+      const isReadyTurnin = active && readySet.has(dq.id);
       const effXp = effectiveXP(lv, dq.lv, dq.xp);
       const factor = xpPenaltyFactor(lv, dq.lv);
-      const prereqs = (dq.prereqs || []).map((pr) => ({
+      const prereqs = (dq.prereqs || []).map((pr, idx) => ({
         ...pr,
+        stepNum: idx + 1,
         done: doneSet.has(pr.id),
         active: activeSet.has(pr.id)
       }));
       const missingPrereqs = prereqs.filter((p) => !p.done);
-      return { ...dq, done, active, effXp, factor, prereqs, missingPrereqs };
+      const nextPrereq = missingPrereqs[0] || null;
+      const isInside = Boolean(dq.inside);
+
+      let status = 'missing-outside';
+      if (done) status = 'done';
+      else if (isReadyTurnin) status = 'turnin';
+      else if (active) status = 'in-log';
+      else if (dq.rl > lv) status = 'too-low';
+      else if (isInside) status = 'inside';
+      else if (missingPrereqs.length > 0) status = 'chain-locked';
+
+      return {
+        ...dq,
+        done,
+        active,
+        isReadyTurnin,
+        isInside,
+        status,
+        effXp,
+        factor,
+        prereqs,
+        missingPrereqs,
+        nextPrereq
+      };
     });
 
+    quests.sort((a, b) => (DG_STATUS_ORDER[a.status] ?? 9) - (DG_STATUS_ORDER[b.status] ?? 9));
+
     const pendingQuests = quests.filter((q) => !q.done && q.rl <= lv);
+    const missingOutside = pendingQuests.filter((q) => q.status === 'missing-outside');
+    const chainLocked = pendingQuests.filter((q) => q.status === 'chain-locked');
+    const inLogQuests = pendingQuests.filter((q) => q.status === 'in-log' || q.status === 'turnin');
+    const insideQuests = pendingQuests.filter((q) => q.status === 'inside');
+    const outsideTodoCount = missingOutside.length + chainLocked.length;
+
     const totalPendingXP = pendingQuests.reduce((acc, q) => acc + q.effXp, 0);
     const levelPct = maxXP > 0 ? Math.round((totalPendingXP / maxXP) * 1000) / 10 : 0;
     const inRange = lv >= d.minLevel - 3 && lv <= d.maxLevel + 3;
     const pinned = pinnedDgSet.has(d.id);
 
-    let verdict = 'Opcional';
-    let verdictTone = 'neutral';
-    if (pendingQuests.length === 0 && d.quests.length > 0) {
-      verdict = 'Quests completas';
-      verdictTone = 'ok';
-    } else if (lv > d.maxLevel + 3 || (d.quests.length > 0 && levelPct < 8 && lv > d.maxLevel)) {
-      verdict = 'Omitir (XP baja)';
-      verdictTone = 'low';
-    } else if (levelPct >= 22) {
-      verdict = `Alta rentabilidad (+${levelPct}% nivel)`;
-      verdictTone = 'high';
-    } else if (inRange && pendingQuests.length > 0) {
-      verdict = `Rinde (+${levelPct}% nivel)`;
-      verdictTone = 'good';
+    let readiness = { status: 'ready', label: 'READY TO ENTER', detail: 'No outside prep needed' };
+    if (d.quests.length > 0 && pendingQuests.length === 0 && quests.every((q) => q.done || q.rl > lv)) {
+      const lockedByLevel = quests.filter((q) => !q.done && q.rl > lv).length;
+      readiness = lockedByLevel > 0
+        ? { status: 'prep-needed', label: `UNLOCKS AT HIGHER LV`, detail: `${lockedByLevel} quest${lockedByLevel > 1 ? 's' : ''} require higher level` }
+        : { status: 'all-done', label: 'ALL QUESTS COMPLETED', detail: `${d.quests.length}/${d.quests.length} quests finished` };
+    } else if (outsideTodoCount > 0) {
+      const parts = [];
+      if (missingOutside.length) parts.push(`${missingOutside.length} outside`);
+      if (chainLocked.length) parts.push(`${chainLocked.length} chain${chainLocked.length > 1 ? 's' : ''}`);
+      if (inLogQuests.length) parts.push(`${inLogQuests.length} in log`);
+      if (insideQuests.length) parts.push(`${insideQuests.length} inside`);
+      readiness = {
+        status: 'prep-needed',
+        label: `MISSING ${outsideTodoCount} BEFORE ENTERING`,
+        detail: parts.join(' · ')
+      };
+    } else if (pendingQuests.length > 0) {
+      const parts = [];
+      if (inLogQuests.length) parts.push(`${inLogQuests.length} ready in Quest Log`);
+      if (insideQuests.length) parts.push(`${insideQuests.length} picked up inside`);
+      readiness = {
+        status: 'ready',
+        label: 'READY TO ENTER',
+        detail: parts.join(' · ')
+      };
     }
 
     return {
       ...d,
       quests,
       pendingCount: pendingQuests.length,
-      activeCount: quests.filter((q) => q.active).length,
+      activeCount: inLogQuests.length,
+      outsideTodoCount,
+      insideCount: insideQuests.length,
+      chainLockedCount: chainLocked.length,
+      readiness,
       totalPendingXP,
       levelPct,
       inRange,
-      pinned,
-      verdict,
-      verdictTone
+      pinned
     };
   });
 
